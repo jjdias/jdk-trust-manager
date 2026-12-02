@@ -40,6 +40,9 @@ public final class IvyCatalog {
         }
         try {
             List<String> versions = new ArrayList<>(Ivy.versions(new String(http.get(Ivy.LIST_URL), StandardCharsets.UTF_8)));
+            if (versions.isEmpty()) {
+                throw new IOException("The Ivy archive listing had no versions");
+            }
             versions.sort(ToolVersions.NEWEST_FIRST);
             stores.writeJson(cacheFile, new IvyCatalogDocument(clock.instant(), List.copyOf(versions)));
             return new DiscoCatalog.Load<>(List.copyOf(versions), false);

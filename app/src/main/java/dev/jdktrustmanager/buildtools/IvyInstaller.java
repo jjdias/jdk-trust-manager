@@ -155,7 +155,7 @@ public final class IvyInstaller {
                 Files.deleteIfExists(part);
                 throw ex;
             }
-            deleteAll(old, "replace", progress);
+            deleteAll(old, "replace", INSTALL_AGAIN, progress);
         } finally {
             ZipInstaller.deleteRecursively(unpacked);
         }
@@ -165,17 +165,30 @@ public final class IvyInstaller {
     /** Deletes every Ivy jar in the Ant's {@code lib}. */
     public void remove(ToolInstallation ant, Path root) throws IOException {
         Path antHome = managedHome(ant, root);
-        deleteAll(detect(antHome), "remove", null);
+        deleteAll(detect(antHome), "remove", "Remove Ivy", null);
     }
 
-    private static void deleteAll(List<IvyJar> jars, String action, ZipInstaller.InstallProgress progress) throws IOException {
+    /** Deletes every Ivy jar except the one(s) whose version is {@code keepVersion} (ignoring case). Nothing is downloaded. */
+    public void removeOthers(ToolInstallation ant, String keepVersion, Path root) throws IOException {
+        Path antHome = managedHome(ant, root);
+        List<IvyJar> others = detect(antHome).stream()
+                .filter(jar -> jar.versionOrNull() == null || !jar.versionOrNull().equalsIgnoreCase(keepVersion))
+                .toList();
+        deleteAll(others, "replace", INSTALL_AGAIN, null);
+    }
+
+    private static final String INSTALL_AGAIN = "Install Ivy";
+
+    private static void deleteAll(List<IvyJar> jars, String action, String again, ZipInstaller.InstallProgress progress)
+            throws IOException {
         for (IvyJar jar : jars) {
             try {
                 Files.delete(jar.path());
                 note(progress, "Removed " + jar.path().getFileName());
             } catch (IOException ex) {
                 throw new IOException("Could not " + action + " " + jar.path().getFileName()
-                        + ", it may be in use by a running build: " + ex.getMessage(), ex);
+                        + ", it may be in use by a running build: " + ex.getMessage()
+                        + " Close any running builds that use this Ant, then choose " + again + " again to finish.", ex);
             }
         }
     }

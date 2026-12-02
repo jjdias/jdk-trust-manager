@@ -102,8 +102,7 @@ final class ToolInstalledPane extends BorderPane {
             text.append("   [pinned]");
         }
         if (!ivyJars.isEmpty()) {
-            String version = ivyJars.stream().map(IvyJar::versionOrNull).filter(java.util.Objects::nonNull).findFirst().orElse(null);
-            text.append(version == null ? "   [Ivy]" : "   [Ivy " + version + "]");
+            text.append("   ").append(ivyTag(ivyJars));
         }
         text.append("   [").append(verification(row.verification())).append(']');
         return text.toString();
@@ -163,6 +162,31 @@ final class ToolInstalledPane extends BorderPane {
         }
     }
 
+    static final String NO_VERSIONS = "No Ivy versions to offer. Turn on pre-releases in Options, or try again later.";
+
+    /** True when the picked version is already there and other Ivy jars are too: a half-finished replacement. */
+    static boolean finishesReplace(List<IvyJar> jars, String version) {
+        return alreadyInstalled(jars, version) && !otherJarNames(jars, version).isEmpty();
+    }
+
+    /** File names of the Ivy jars that are not the picked version. */
+    static List<String> otherJarNames(List<IvyJar> jars, String keep) {
+        return jars.stream()
+                .filter(jar -> jar.versionOrNull() == null || !jar.versionOrNull().equalsIgnoreCase(keep))
+                .map(jar -> jar.path().getFileName().toString())
+                .toList();
+    }
+
+    /** The row's Ivy tag: every detected version in order, {@code ?} for an unknown one among several. */
+    static String ivyTag(List<IvyJar> jars) {
+        if (jars.size() == 1) {
+            String version = jars.get(0).versionOrNull();
+            return version == null ? "[Ivy]" : "[Ivy " + version + "]";
+        }
+        return "[Ivy " + jars.stream().map(jar -> jar.versionOrNull() == null ? "?" : jar.versionOrNull())
+                .collect(java.util.stream.Collectors.joining(", ")) + "]";
+    }
+
     /** The refusal for changing Ivy in a pinned Ant, or null. */
     static String pinnedRefusal(ToolInstallation row) {
         return row.pinned() ? "Ant " + row.version() + " is pinned. Unpin it first." : null;
@@ -196,26 +220,65 @@ final class ToolInstalledPane extends BorderPane {
                 }
                 Ivy.Target target = Ivy.target(profiles, row.version());
                 List<String> versions;
+                boolean stale;
                 try {
-                    versions = context.ivyCatalog().versions(settings.catalogMaxAgeHours(), false).value().stream()
-                            .filter(version -> settings.showBuildToolPreReleases() || !dev.jdktrustmanager.model.ToolVersions.isPreRelease(version))
-                            .toList();
+                    var load = context.ivyCatalog().versions(settings.catalogMaxAgeHours(), false);
+                    versions = offered(load.value(), settings.showBuildToolPreReleases());
+                    stale = load.stale();
+                    if (versions.isEmpty() && !stale) {
+                        // The saved list may be out of date; look once more before giving up.
+                        load = context.ivyCatalog().versions(settings.catalogMaxAgeHours(), true);
+                        versions = offered(load.value(), settings.showBuildToolPreReleases());
+                        stale = load.stale();
+                    }
                 } catch (IOException ex) {
                     Platform.runLater(() -> status.setText("Couldn't load the Ivy version list: " + ex.getMessage() + " Nothing was installed."));
                     return;
                 }
+                if (versions.isEmpty()) {
+                    Platform.runLater(() -> status.setText(NO_VERSIONS));
+                    return;
+                }
+                String note = stale ? "Using the saved Ivy version list: the archive couldn't be reached." : "";
+                List<String> offeredVersions = versions;
                 String suggested = Ivy.suggest(versions, target.java()).orElse(null);
                 List<IvyJar> existing = detectIvy(row);
-                Platform.runLater(() -> chooseIvy(row, target, versions, suggested, existing));
+                Platform.runLater(() -> chooseIvy(row, target, offeredVersions, suggested, existing, note));
             } catch (RuntimeException ex) {
                 Platform.runLater(() -> status.setText(ex.getMessage()));
             }
         });
     }
 
-    private void chooseIvy(ToolInstallation row, Ivy.Target target, List<String> versions, String suggested, List<IvyJar> existing) {
-        status.setText("");
+    private static List<String> offered(List<String> all, boolean preReleases) {
+        return all.stream()
+                .filter(version -> preReleases || !dev.jdktrustmanager.model.ToolVersions.isPreRelease(version))
+                .toList();
+    }
+
+    private void finishReplace(ToolInstallation row, String version, List<IvyJar> existing) {
+        if (!ConfirmDialog.confirm(this, Confirmations.finishIvyReplace(row.version(), version, otherJarNames(existing, version)))) {
+            return;
+        }
+        submit(WorkQueue.Kind.UNINSTALL, progress -> {
+            ToolInstallation current = fresh(row);
+            String pinned = pinnedRefusal(current);
+            if (pinned != null) {
+                throw new IOException(pinned);
+            }
+            context.ivyInstaller().removeOthers(current, version, context.root());
+            return "Ivy " + version + " is now the only Ivy in Ant " + row.version();
+        });
+    }
+
+    private void chooseIvy(ToolInstallation row, Ivy.Target target, List<String> versions, String suggested,
+            List<IvyJar> existing, String note) {
+        status.setText(note);
         IvyDialog.choose(this, row.version(), target, versions, suggested).ifPresent(version -> {
+            if (finishesReplace(existing, version)) {
+                finishReplace(row, version, existing);
+                return;
+            }
             if (alreadyInstalled(existing, version)) {
                 status.setText("Ivy " + version + " is already in Ant " + row.version());
                 return;

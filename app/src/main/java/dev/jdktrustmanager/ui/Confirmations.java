@@ -70,6 +70,15 @@ public final class Confirmations {
         return new Prompt("Install Ivy", message.toString(), replacedJars.isEmpty() ? "Install" : "Replace");
     }
 
+    public static Prompt finishIvyReplace(String antVersion, String ivyVersion, java.util.List<String> otherJars) {
+        return new Prompt("Finish replacing Ivy",
+                "Ivy " + ivyVersion + " is already in Ant " + antVersion + ", but " + String.join(", ", otherJars)
+                        + (otherJars.size() == 1 ? " is" : " are") + " still there.\n\n"
+                        + "The other Ivy jars will be deleted and nothing will be downloaded. "
+                        + "Close any running builds that use this Ant first.",
+                "Replace");
+    }
+
     public static Prompt removeIvy(String antVersion, java.util.List<String> jars) {
         return new Prompt("Remove Ivy",
                 "Delete " + String.join(", ", jars) + " from Ant " + antVersion + "?\n\nThis can't be undone. You can install Ivy again from the Ant tab.",

@@ -259,4 +259,48 @@ class IvyInstallerTest {
             assertFalse(held.stream().findAny().isEmpty());
         }
     }
+
+    @Test
+    void removeOthersKeepsThePickedVersionAndDeletesTheRest() throws Exception {
+        write(lib.resolve("ivy-2.4.0.jar"), "a");
+        write(lib.resolve("ivy-2.5.3.jar"), "b");
+        write(lib.resolve("ivy.jar"), "c");
+        write(lib.resolve("ant.jar"), "d");
+
+        installer().removeOthers(ant(antHome, false), "2.5.3", root);
+
+        assertEquals(List.of("ant.jar", "ivy-2.5.3.jar"), libNames());
+    }
+
+    @Test
+    void removeOthersRefusesPinnedAndOutsideBuildTools() throws Exception {
+        write(lib.resolve("ivy-2.4.0.jar"), "a");
+        write(lib.resolve("ivy-2.5.3.jar"), "b");
+        Path outside = directory.resolve("elsewhere").resolve("ant-1.10.15");
+        Files.createDirectories(outside.resolve("lib"));
+        write(outside.resolve("lib").resolve("ivy-2.4.0.jar"), "a");
+
+        IOException pinned = assertThrows(IOException.class, () -> installer().removeOthers(ant(antHome, true), "2.5.3", root));
+        assertEquals("Ant 1.10.15 is pinned. Unpin it first.", pinned.getMessage());
+        assertThrows(IOException.class, () -> installer().removeOthers(ant(outside, false), "2.5.3", root));
+
+        assertEquals(List.of("ivy-2.4.0.jar", "ivy-2.5.3.jar"), libNames());
+        assertTrue(Files.exists(outside.resolve("lib").resolve("ivy-2.4.0.jar")));
+    }
+
+    @Test
+    @EnabledOnOs(OS.WINDOWS)
+    void aLockedOldJarFailsTheReplaceWithAHintAndLeavesTheNewJar() throws Exception {
+        write(lib.resolve("ivy-2.4.0.jar"), "old");
+        ivyZip("2.5.3", true);
+
+        try (java.io.RandomAccessFile held = new java.io.RandomAccessFile(lib.resolve("ivy-2.4.0.jar").toFile(), "r")) {
+            IOException error = assertThrows(IOException.class, () -> installer().install(ant(antHome, false), "2.5.3", root, null));
+
+            assertTrue(error.getMessage().contains("ivy-2.4.0.jar"));
+            assertTrue(error.getMessage().contains("Close any running builds that use this Ant, then choose Install Ivy again to finish."));
+            assertTrue(Files.exists(lib.resolve("ivy-2.5.3.jar")));
+            assertTrue(held.length() > 0);
+        }
+    }
 }

@@ -27,6 +27,40 @@ class ToolInstalledPaneTest {
     }
 
     @Test
+    void labelListsEveryIvyVersionInDetectionOrder() {
+        String text = ToolInstalledPane.label(ant(), List.of(new IvyJar(Path.of("ivy-2.4.0.jar"), "2.4.0"),
+                new IvyJar(Path.of("ivy-2.5.3.jar"), "2.5.3")));
+        assertTrue(text.contains("   [Ivy 2.4.0, 2.5.3]"));
+    }
+
+    @Test
+    void labelShowsQuestionMarkForAnUnknownVersionAmongSeveral() {
+        String text = ToolInstalledPane.label(ant(), List.of(new IvyJar(Path.of("ivy.jar"), null),
+                new IvyJar(Path.of("ivy-2.5.3.jar"), "2.5.3")));
+        assertTrue(text.contains("   [Ivy ?, 2.5.3]"));
+    }
+
+    @Test
+    void pickedVersionWithOtherJarsFinishesTheReplace() {
+        List<IvyJar> both = List.of(new IvyJar(Path.of("ivy-2.4.0.jar"), "2.4.0"), new IvyJar(Path.of("ivy-2.5.3.jar"), "2.5.3"));
+        assertTrue(ToolInstalledPane.finishesReplace(both, "2.5.3"));
+        assertFalse(ToolInstalledPane.finishesReplace(List.of(new IvyJar(Path.of("ivy-2.5.3.jar"), "2.5.3")), "2.5.3"));
+        assertFalse(ToolInstalledPane.finishesReplace(both, "2.6.0"));
+        assertFalse(ToolInstalledPane.finishesReplace(List.of(), "2.5.3"));
+    }
+
+    @Test
+    void otherJarNamesExcludeTheKeptVersion() {
+        List<IvyJar> both = List.of(new IvyJar(Path.of("ivy-2.4.0.jar"), "2.4.0"), new IvyJar(Path.of("ivy-2.5.3.jar"), "2.5.3"));
+        assertTrue(ToolInstalledPane.otherJarNames(both, "2.5.3").equals(List.of("ivy-2.4.0.jar")));
+    }
+
+    @Test
+    void emptyListMessageMentionsPreReleases() {
+        assertTrue(ToolInstalledPane.NO_VERSIONS.contains("pre-releases"));
+    }
+
+    @Test
     void labelShowsBareIvyWhenTheVersionIsUnknown() {
         String text = ToolInstalledPane.label(ant(), List.of(new IvyJar(Path.of("ivy.jar"), null)));
         assertTrue(text.contains("   [Ivy]"));

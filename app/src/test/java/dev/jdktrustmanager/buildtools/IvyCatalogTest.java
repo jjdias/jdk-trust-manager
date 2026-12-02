@@ -35,11 +35,15 @@ class IvyCatalogTest {
 
     private final AtomicInteger calls = new AtomicInteger();
     private boolean failing;
+    private boolean empty;
 
     private final ToolHttp http = url -> {
         calls.incrementAndGet();
         if (failing) {
             throw new IOException("offline");
+        }
+        if (empty) {
+            return "<html><body>Please try again later</body></html>".getBytes(StandardCharsets.UTF_8);
         }
         return LISTING.getBytes(StandardCharsets.UTF_8);
     };
@@ -106,5 +110,28 @@ class IvyCatalogTest {
         var load = catalogAt(Instant.parse("2026-11-27T10:00:00Z")).versions(24, false);
 
         assertEquals("2.5.3", load.value().get(0));
+    }
+
+    @Test
+    void anEmptyParseKeepsTheGoodCacheAndServesItStale() throws Exception {
+        Instant start = Instant.parse("2026-11-27T10:00:00Z");
+        catalogAt(start).versions(24, false);
+        Path cache = directory.resolve("ivy-versions.json");
+        String before = Files.readString(cache);
+        empty = true;
+
+        var load = catalogAt(start.plus(Duration.ofHours(30))).versions(24, false);
+
+        assertTrue(load.stale());
+        assertEquals("2.5.3", load.value().get(0));
+        assertEquals(before, Files.readString(cache));
+    }
+
+    @Test
+    void anEmptyParseWithoutACacheThrowsAndWritesNothing() {
+        empty = true;
+
+        assertThrows(IOException.class, () -> catalogAt(Instant.now()).versions(24, false));
+        assertFalse(Files.exists(directory.resolve("ivy-versions.json")));
     }
 }

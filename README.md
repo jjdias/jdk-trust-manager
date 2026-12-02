@@ -54,8 +54,8 @@ Get-FileHash .\JdkTrustManager-*-windows-x64.zip -Algorithm SHA256
 - **Ivy inside Ant.** On the Ant tab, **Install Ivy…** adds Apache Ivy to an installed Ant and **Remove Ivy** takes it out. Pinned Ants are refused.
   - The list shows the Ivy releases, each with the Java it needs (pre-releases only when the setting shows them). The suggested version is preselected: the newest final Ivy whose minimum Java is not above the lowest JDK among the profiles that use this Ant, or above the Ant's own minimum Java when no profile uses it.
   - Only the Ivy jar is installed, as `<Ant home>\lib\ivy-<version>.jar`. Optional dependencies are not added.
-  - The download is checked against Apache's Ant KEYS signature. If that can't be done, it falls back to the strongest published checksum and warns. A version already there is not downloaded again, and an older Ivy is replaced only after the new jar is in.
-  - Every action asks for confirmation first. Ant rows show `[Ivy <version>]`. Profiles that use that Ant get its Ivy with it.
+  - The download is checked against Apache's Ant KEYS signature. If that can't be done, it falls back to the strongest published checksum and warns. A version already there is not downloaded again, and an older Ivy is replaced only after the new jar is in. If an old jar was locked and stayed behind, choosing the same version again offers to delete the leftovers.
+  - Every action asks for confirmation first. Ant rows show `[Ivy <version>]`, listing every Ivy jar found. Profiles that use that Ant get its Ivy with it.
 
 **Switches whole toolchains with profiles.**
 - A profile is a name, one JDK, and optionally one Maven, Ant, and Gradle version, for example "Release 4.2" = Temurin 8 + Maven 3.3.9 + Ant 1.9.16.

@@ -150,4 +150,14 @@ class ConfirmationsTest {
         assertTrue(prompt.message().contains("ivy-2.5.3.jar"));
         assertTrue(prompt.message().contains("1.10.15"));
     }
+
+    @Test
+    void finishIvyReplaceNamesTheOtherJarsAndSaysNothingIsDownloaded() {
+        Confirmations.Prompt prompt = Confirmations.finishIvyReplace("1.10.15", "2.5.3", java.util.List.of("ivy-2.4.0.jar"));
+        assertEquals("Replace", prompt.action());
+        assertTrue(prompt.message().contains("ivy-2.4.0.jar"));
+        assertTrue(prompt.message().contains("Ivy 2.5.3"));
+        assertTrue(prompt.message().contains("deleted"));
+        assertTrue(prompt.message().contains("nothing will be downloaded"));
+    }
 }
