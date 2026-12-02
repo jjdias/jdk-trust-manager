@@ -151,8 +151,8 @@ final class ToolInstalledPane extends BorderPane {
         pin.setDisable(row == null);
         pin.setText(row != null && row.pinned() ? "Unpin" : "Pin");
         remove.setDisable(row == null || row.active() || row.pinned());
-        installIvy.setDisable(row == null);
-        removeIvy.setDisable(row == null || ivy.getOrDefault(row.path(), List.of()).isEmpty());
+        installIvy.setDisable(row == null || row.pinned());
+        removeIvy.setDisable(row == null || row.pinned() || ivy.getOrDefault(row.path(), List.of()).isEmpty());
     }
 
     private static List<IvyJar> detectIvy(ToolInstallation row) {
@@ -163,7 +163,27 @@ final class ToolInstalledPane extends BorderPane {
         }
     }
 
+    /** The refusal for changing Ivy in a pinned Ant, or null. */
+    static String pinnedRefusal(ToolInstallation row) {
+        return row.pinned() ? "Ant " + row.version() + " is pinned. Unpin it first." : null;
+    }
+
+    /** True when {@code version} is already one of the Ivy jars' versions (ignoring case). */
+    static boolean alreadyInstalled(List<IvyJar> jars, String version) {
+        return jars.stream().anyMatch(jar -> jar.versionOrNull() != null && jar.versionOrNull().equalsIgnoreCase(version));
+    }
+
+    /** The current row for {@code row}'s path (it may have been pinned since the click), else {@code row}. */
+    private ToolInstallation fresh(ToolInstallation row) throws Exception {
+        return context.tools(tool).stream().filter(item -> item.path().equals(row.path())).findFirst().orElse(row);
+    }
+
     private void installIvy(ToolInstallation row) {
+        String refusal = pinnedRefusal(row);
+        if (refusal != null) {
+            status.setText(refusal);
+            return;
+        }
         status.setText("Looking up Ivy versions…");
         lookup.execute(() -> {
             try {
@@ -196,6 +216,10 @@ final class ToolInstalledPane extends BorderPane {
     private void chooseIvy(ToolInstallation row, Ivy.Target target, List<String> versions, String suggested, List<IvyJar> existing) {
         status.setText("");
         IvyDialog.choose(this, row.version(), target, versions, suggested).ifPresent(version -> {
+            if (alreadyInstalled(existing, version)) {
+                status.setText("Ivy " + version + " is already in Ant " + row.version());
+                return;
+            }
             int minimum = Ivy.minimumJava(version);
             String warning = minimum > target.java()
                     ? "Ivy " + version + " needs Java " + Ivy.javaName(minimum) + " (" + target.reason() + ")."
@@ -206,7 +230,12 @@ final class ToolInstalledPane extends BorderPane {
             }
             submit(WorkQueue.Kind.INSTALL, progress -> {
                 progress.state(WorkQueue.State.DOWNLOADING);
-                var outcome = context.ivyInstaller().install(row, version, context.root(),
+                ToolInstallation current = fresh(row);
+                String pinned = pinnedRefusal(current);
+                if (pinned != null) {
+                    throw new IOException(pinned);
+                }
+                var outcome = context.ivyInstaller().install(current, version, context.root(),
                         ToolVersionsPane.adapter(progress, context.queue()));
                 return "Installed Ivy " + version + " in Ant " + row.version()
                         + (outcome.used().weak() ? ". Weak checksum: " + outcome.message() : "");
@@ -215,6 +244,11 @@ final class ToolInstalledPane extends BorderPane {
     }
 
     private void removeIvy(ToolInstallation row) {
+        String refusal = pinnedRefusal(row);
+        if (refusal != null) {
+            status.setText(refusal);
+            return;
+        }
         List<String> jars = ivy.getOrDefault(row.path(), List.of()).stream().map(jar -> jar.path().getFileName().toString()).toList();
         if (jars.isEmpty()) {
             status.setText("Ant " + row.version() + " has no Ivy");
@@ -224,7 +258,12 @@ final class ToolInstalledPane extends BorderPane {
             return;
         }
         submit(WorkQueue.Kind.UNINSTALL, progress -> {
-            context.ivyInstaller().remove(row, context.root());
+            ToolInstallation current = fresh(row);
+            String pinned = pinnedRefusal(current);
+            if (pinned != null) {
+                throw new IOException(pinned);
+            }
+            context.ivyInstaller().remove(current, context.root());
             return "Removed Ivy from Ant " + row.version();
         });
     }
@@ -338,7 +377,10 @@ final class ToolInstalledPane extends BorderPane {
                         changed.run();
                     });
                 } catch (Exception ex) {
-                    Platform.runLater(() -> status.setText(ex.getMessage()));
+                    Platform.runLater(() -> {
+                        status.setText(ex.getMessage());
+                        changed.run();
+                    });
                     throw ex;
                 }
             }
