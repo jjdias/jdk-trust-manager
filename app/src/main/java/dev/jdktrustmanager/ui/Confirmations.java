@@ -54,6 +54,28 @@ public final class Confirmations {
                 "Install");
     }
 
+    public static Prompt installIvy(String antVersion, String ivyVersion, String folder, String javaWarningOrNull,
+            java.util.List<String> replacedJars) {
+        StringBuilder message = new StringBuilder();
+        if (javaWarningOrNull != null && !javaWarningOrNull.isBlank()) {
+            message.append(javaWarningOrNull).append("\n\n");
+        }
+        message.append("Install Ivy ").append(ivyVersion).append(" into the lib folder of Ant ").append(antVersion)
+                .append(" (").append(folder).append(")?\n\n");
+        if (!replacedJars.isEmpty()) {
+            message.append("This replaces ").append(String.join(", ", replacedJars)).append(".\n\n");
+        }
+        message.append("The download is checked against Apache's signing keys before anything is installed. "
+                + "Other Ant versions stay as they are.");
+        return new Prompt("Install Ivy", message.toString(), replacedJars.isEmpty() ? "Install" : "Replace");
+    }
+
+    public static Prompt removeIvy(String antVersion, java.util.List<String> jars) {
+        return new Prompt("Remove Ivy",
+                "Delete " + String.join(", ", jars) + " from Ant " + antVersion + "?\n\nThis can't be undone. You can install Ivy again from the Ant tab.",
+                "Remove");
+    }
+
     public static Prompt setToolPath(String name, String version, String javaWarningOrNull) {
         String message = "Put " + name + " " + version + " on the user PATH and set its home variables?\n\n"
                 + "JAVA_HOME and the other build tools stay as they are. Open a new terminal afterwards to pick up the change.";
