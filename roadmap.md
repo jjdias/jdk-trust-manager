@@ -272,6 +272,7 @@ Maven, Ant, and Gradle each get a top-level tab next to a **Java** tab. The curr
 - Versions: list the published releases, newest first, with an Install button. Pre-releases (alphas, betas, release candidates, milestones) are hidden unless a setting shows them.
 - Installed: installed versions, the one currently on `PATH`, Set to path, Adopt, Pin, Remove.
 - Environment: the tool's variables and `PATH` entry, a preview before writing, and a per-shell PowerShell snippet.
+- Ivy inside Ant (built): on the Ant tab, Install Ivy… and Remove Ivy add or remove `lib\ivy-<version>.jar` in an installed Ant. The suggested version fits the lowest JDK among the profiles that use that Ant.
 
 Sources, always over HTTPS:
 

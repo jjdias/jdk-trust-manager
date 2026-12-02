@@ -51,6 +51,11 @@ Get-FileHash .\JdkTrustManager-*-windows-x64.zip -Algorithm SHA256
 - Switches which version is on `PATH` through `MAVEN_HOME` and `M2_HOME`, `ANT_HOME`, or `GRADLE_HOME`. The tool entries sit right after `%JAVA_HOME%\bin`. Switching a tool never changes `JAVA_HOME`, and switching the JDK never drops a tool.
 - Warns when the active JDK is outside the Java range a version needs (for example Maven 4 and Gradle 9 need Java 17).
 - Adopts installs made elsewhere (by `MAVEN_HOME`, `PATH`, Chocolatey, Scoop, or `C:\Program Files\Apache`) by copying them into `build-tools`. Pin a version to protect it from removal.
+- **Ivy inside Ant.** On the Ant tab, **Install Ivy…** adds Apache Ivy to an installed Ant and **Remove Ivy** takes it out. Pinned Ants are refused.
+  - The list shows the Ivy releases, each with the Java it needs (pre-releases only when the setting shows them). The suggested version is preselected: the newest final Ivy whose minimum Java is not above the lowest JDK among the profiles that use this Ant, or above the Ant's own minimum Java when no profile uses it.
+  - Only the Ivy jar is installed, as `<Ant home>\lib\ivy-<version>.jar`. Optional dependencies are not added.
+  - The download is checked against Apache's Ant KEYS signature. If that can't be done, it falls back to the strongest published checksum and warns. A version already there is not downloaded again, and an older Ivy is replaced only after the new jar is in.
+  - Every action asks for confirmation first. Ant rows show `[Ivy <version>]`. Profiles that use that Ant get its Ivy with it.
 
 **Switches whole toolchains with profiles.**
 - A profile is a name, one JDK, and optionally one Maven, Ant, and Gradle version, for example "Release 4.2" = Temurin 8 + Maven 3.3.9 + Ant 1.9.16.
