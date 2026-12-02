@@ -35,7 +35,8 @@ class IvyTest {
 
     @Test
     void targetUsesLowestProfileJdkIgnoringCase() {
-        Target target = Ivy.target(List.of(profile("1.9.16", 8), profile("1.9.16".toUpperCase(), 6), profile("1.10.15", 4)), "1.9.16");
+        // The 1.10.15 profile is a distractor: profiles for other Ant versions are ignored.
+        Target target = Ivy.target(List.of(profile("1.9.16-rc1", 8), profile("1.9.16-RC1", 6), profile("1.10.15", 4)), "1.9.16-rc1");
         assertEquals(new Target(6, "profiles use 6"), target);
     }
 
