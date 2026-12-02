@@ -32,25 +32,30 @@ public final class ToolVerifier {
     }
 
     public Outcome verify(BuildTool tool, ToolRelease release, Path zip) throws IOException {
-        if (tool.keysUrl().isEmpty()) {
-            return sha256(release, zip);
-        }
-        Optional<byte[]> keys = keys(tool);
-        Optional<byte[]> signature = tool.signatureUrl(release.version()).flatMap(this::fetch);
-        if (keys.isPresent() && signature.isPresent()) {
-            return signed(tool, release, zip, keys.get(), signature.get());
-        }
-        return checksumOnly(tool, release, zip);
+        return verify(tool, release.version(), release.sha256(), zip);
     }
 
-    private Outcome sha256(ToolRelease release, Path zip) throws IOException {
-        if (release.sha256() == null || !release.sha256().equalsIgnoreCase(Checksums.hex(zip, Verification.SHA256))) {
+    /** {@code sha256OrNull} is only used when the source has no signing keys (Gradle). */
+    public Outcome verify(Verifiable source, String version, String sha256OrNull, Path zip) throws IOException {
+        if (source.keysUrl().isEmpty()) {
+            return sha256(sha256OrNull, zip);
+        }
+        Optional<byte[]> keys = keys(source);
+        Optional<byte[]> signature = source.signatureUrl(version).flatMap(this::fetch);
+        if (keys.isPresent() && signature.isPresent()) {
+            return signed(source, version, zip, keys.get(), signature.get());
+        }
+        return checksumOnly(source, version, zip);
+    }
+
+    private Outcome sha256(String expected, Path zip) throws IOException {
+        if (expected == null || !expected.equalsIgnoreCase(Checksums.hex(zip, Verification.SHA256))) {
             throw reject(zip, "SHA-256 mismatch");
         }
         return new Outcome(Verification.SHA256, "SHA-256 verified");
     }
 
-    private Outcome signed(BuildTool tool, ToolRelease release, Path zip, byte[] keys, byte[] signature) throws IOException {
+    private Outcome signed(Verifiable source, String version, Path zip, byte[] keys, byte[] signature) throws IOException {
         SignatureCheck.Result result;
         try {
             result = SignatureCheck.verify(zip, signature, keys);
@@ -63,15 +68,15 @@ public final class ToolVerifier {
         if (!result.valid()) {
             throw reject(zip, "Signature check failed (key " + result.keyId() + ")");
         }
-        Optional<Match> checksum = strongestChecksum(tool, release, zip);
+        Optional<Match> checksum = strongestChecksum(source, version, zip);
         if (checksum.isPresent() && !checksum.get().matches()) {
             throw reject(zip, Checksums.label(checksum.get().kind()) + " mismatch");
         }
         return new Outcome(Verification.SIGNATURE, "Signature verified (key " + result.keyId() + ")");
     }
 
-    private Outcome checksumOnly(BuildTool tool, ToolRelease release, Path zip) throws IOException {
-        Optional<Match> checksum = strongestChecksum(tool, release, zip);
+    private Outcome checksumOnly(Verifiable source, String version, Path zip) throws IOException {
+        Optional<Match> checksum = strongestChecksum(source, version, zip);
         if (checksum.isEmpty()) {
             throw reject(zip, "No signature or checksum could be downloaded");
         }
@@ -89,8 +94,8 @@ public final class ToolVerifier {
     }
 
     /** The first checksum file, strongest first, that downloads and contains a hash of the right length. */
-    private Optional<Match> strongestChecksum(BuildTool tool, ToolRelease release, Path zip) throws IOException {
-        for (Checksum checksum : tool.checksumUrls(release.version())) {
+    private Optional<Match> strongestChecksum(Verifiable source, String version, Path zip) throws IOException {
+        for (Checksum checksum : source.checksumUrls(version)) {
             Optional<String> expected = fetch(checksum.url())
                     .flatMap(body -> Checksums.extract(new String(body, StandardCharsets.US_ASCII), checksum.kind()));
             if (expected.isPresent()) {
@@ -101,9 +106,9 @@ public final class ToolVerifier {
     }
 
     /** Live KEYS, saved for later; the saved copy when the live one can't be fetched. */
-    private Optional<byte[]> keys(BuildTool tool) {
-        Path cached = keysDir.resolve(tool.tool().name() + "-KEYS.asc");
-        Optional<byte[]> live = fetch(tool.keysUrl().orElseThrow());
+    private Optional<byte[]> keys(Verifiable source) {
+        Path cached = keysDir.resolve(source.keysCacheName() + "-KEYS.asc");
+        Optional<byte[]> live = fetch(source.keysUrl().orElseThrow());
         if (live.isPresent()) {
             try {
                 Files.createDirectories(keysDir);

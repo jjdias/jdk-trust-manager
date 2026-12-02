@@ -39,6 +39,10 @@ public final class AppFiles {
         return stateDir().resolve("tool-catalog.json");
     }
 
+    public static Path ivyCatalog() {
+        return stateDir().resolve("ivy-versions.json");
+    }
+
     public static Path keysDir() {
         return stateDir().resolve("keys");
     }

@@ -37,4 +37,12 @@ class ChecksumsTest {
         assertEquals("d41d8cd98f00b204e9800998ecf8427e", Checksums.hex(empty, Verification.MD5));
         assertEquals("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", Checksums.hex(empty, Verification.SHA256));
     }
+
+    @Test
+    void readsGpgPrintMdGroups() {
+        String spaced = "apache-ivy-2.4.0-bin.zip: " + SHA1.toUpperCase().replaceAll("(.{4})", "$1 ").trim().replaceFirst("(.{29}) ", "$1\n    ");
+
+        assertEquals(SHA1, Checksums.extract(spaced, Verification.SHA1).orElseThrow());
+        assertTrue(Checksums.extract("zip: 12 34 56", Verification.SHA1).isEmpty());
+    }
 }

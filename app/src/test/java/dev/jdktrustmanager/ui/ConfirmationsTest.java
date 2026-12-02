@@ -119,4 +119,45 @@ class ConfirmationsTest {
     void syncAllMentionsBackups() {
         assertTrue(Confirmations.syncAll().message().contains("backup"));
     }
+
+    @Test
+    void installIvyNamesTheAntFolderAndHowItIsChecked() {
+        Confirmations.Prompt prompt = Confirmations.installIvy("1.10.15", "2.5.3", "C:\\Java\\build-tools\\ant-1.10.15", null, java.util.List.of());
+        assertEquals("Install", prompt.action());
+        assertTrue(prompt.message().contains("Ivy 2.5.3"));
+        assertTrue(prompt.message().contains("C:\\Java\\build-tools\\ant-1.10.15"));
+        assertTrue(prompt.message().contains("signing keys"));
+    }
+
+    @Test
+    void installIvyReplaceNamesTheOldJars() {
+        Confirmations.Prompt prompt = Confirmations.installIvy("1.10.15", "2.5.3", "C:\\ant", null,
+                java.util.List.of("ivy-2.4.0.jar", "ivy.jar"));
+        assertEquals("Replace", prompt.action());
+        assertTrue(prompt.message().contains("ivy-2.4.0.jar") && prompt.message().contains("ivy.jar"));
+    }
+
+    @Test
+    void installIvyPutsTheJavaWarningFirst() {
+        Confirmations.Prompt prompt = Confirmations.installIvy("1.9.16", "2.5.3", "C:\\ant", "Ivy 2.5.3 needs Java 8.", java.util.List.of());
+        assertTrue(prompt.message().startsWith("Ivy 2.5.3 needs Java 8."));
+    }
+
+    @Test
+    void removeIvyNamesTheJars() {
+        Confirmations.Prompt prompt = Confirmations.removeIvy("1.10.15", java.util.List.of("ivy-2.5.3.jar"));
+        assertEquals("Remove", prompt.action());
+        assertTrue(prompt.message().contains("ivy-2.5.3.jar"));
+        assertTrue(prompt.message().contains("1.10.15"));
+    }
+
+    @Test
+    void finishIvyReplaceNamesTheOtherJarsAndSaysNothingIsDownloaded() {
+        Confirmations.Prompt prompt = Confirmations.finishIvyReplace("1.10.15", "2.5.3", java.util.List.of("ivy-2.4.0.jar"));
+        assertEquals("Replace", prompt.action());
+        assertTrue(prompt.message().contains("ivy-2.4.0.jar"));
+        assertTrue(prompt.message().contains("Ivy 2.5.3"));
+        assertTrue(prompt.message().contains("deleted"));
+        assertTrue(prompt.message().contains("nothing will be downloaded"));
+    }
 }

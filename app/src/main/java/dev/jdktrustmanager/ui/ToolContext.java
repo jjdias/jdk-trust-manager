@@ -1,6 +1,8 @@
 package dev.jdktrustmanager.ui;
 
 import dev.jdktrustmanager.buildtools.BuildTool;
+import dev.jdktrustmanager.buildtools.IvyCatalog;
+import dev.jdktrustmanager.buildtools.IvyInstaller;
 import dev.jdktrustmanager.buildtools.JdkPicker;
 import dev.jdktrustmanager.buildtools.ToolAdopter;
 import dev.jdktrustmanager.buildtools.ToolCatalog;
@@ -14,6 +16,7 @@ import dev.jdktrustmanager.model.Settings;
 import dev.jdktrustmanager.model.ToolInstallation;
 import dev.jdktrustmanager.model.ToolInstallations;
 import dev.jdktrustmanager.persist.JsonStores;
+import dev.jdktrustmanager.profiles.ProfileStore;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -25,7 +28,8 @@ import java.util.function.Supplier;
 
 /** What the build tool screens share: state files, the work queue, and the installer, catalog, and adopter. */
 record ToolContext(Path root, Path toolsFile, JsonStores stores, WorkQueue queue, ToolCatalog catalog, ToolInstaller installer,
-        ToolAdopter adopter, Supplier<Settings> settings, Path installationsFile) {
+        ToolAdopter adopter, Supplier<Settings> settings, Path installationsFile, IvyCatalog ivyCatalog, IvyInstaller ivyInstaller,
+        ProfileStore profiles) {
 
     /**
      * That tool's rows, newest first, with rows whose folder is gone dropped and "on PATH" taken from the registry

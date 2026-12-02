@@ -154,6 +154,82 @@ class ToolVerifierTest {
         assertEquals("No signature or checksum could be downloaded", error.getMessage());
     }
 
+    private Path ivyZip() throws IOException {
+        Path ivy = directory.resolve("apache-ivy-2.4.0-bin.zip");
+        Files.writeString(ivy, "ivy 2.4.0 bytes");
+        return ivy;
+    }
+
+    private static String ivyUrl(String suffix) {
+        return Ivy.INSTANCE.zipUrl("2.4.0") + suffix;
+    }
+
+    /** A {@code gpg --print-md} body: upper-case hex in groups of four separated by spaces, wrapped over lines. */
+    private static String printMd(String name, String hex) {
+        StringBuilder text = new StringBuilder(name + ": ");
+        String upper = hex.toUpperCase();
+        for (int i = 0; i < upper.length(); i += 4) {
+            text.append(i > 0 ? " " : "").append(upper, i, i + 4);
+            if (i > 0 && i % 32 == 28) {
+                text.append("\n    ");
+            }
+        }
+        return text.toString();
+    }
+
+    @Test
+    void ivySignedWithAntKeysIsVerifiedBySignature() throws Exception {
+        Path ivy = ivyZip();
+        served.put(Ivy.INSTANCE.keysUrl().orElseThrow(), PgpTestKeys.keysFile(List.of(release)));
+        served.put(ivyUrl(".asc"), release.sign(ivy, Instant.now()));
+
+        ToolVerifier.Outcome outcome = verifier().verify(Ivy.INSTANCE, "2.4.0", null, ivy);
+
+        assertEquals(Verification.SIGNATURE, outcome.used());
+        assertTrue(Files.exists(keysDir.resolve("ANT-KEYS.asc")));
+    }
+
+    @Test
+    void ivyWithoutKeysFallsBackToShaWithAWarning() throws Exception {
+        Path ivy = ivyZip();
+        served.put(ivyUrl(".sha"), Checksums.hex(ivy, Verification.SHA1).getBytes(StandardCharsets.US_ASCII));
+
+        ToolVerifier.Outcome outcome = verifier().verify(Ivy.INSTANCE, "2.4.0", null, ivy);
+
+        assertEquals(Verification.SHA1, outcome.used());
+        assertTrue(outcome.message().contains("SHA-1 only"));
+    }
+
+    @Test
+    void ivySpacedPrintMdChecksumIsReadAndMatched() throws Exception {
+        Path ivy = ivyZip();
+        served.put(ivyUrl(".sha512"), printMd("apache-ivy-2.4.0-bin.zip", Checksums.hex(ivy, Verification.SHA512)).getBytes(StandardCharsets.US_ASCII));
+
+        ToolVerifier.Outcome outcome = verifier().verify(Ivy.INSTANCE, "2.4.0", null, ivy);
+
+        assertEquals(Verification.SHA512, outcome.used());
+    }
+
+    @Test
+    void ivySpacedChecksumOfAnotherFileIsAMismatch() throws Exception {
+        Path ivy = ivyZip();
+        served.put(ivyUrl(".sha512"), printMd("apache-ivy-2.4.0-bin.zip", "ab".repeat(64)).getBytes(StandardCharsets.US_ASCII));
+
+        assertThrows(VerificationException.class, () -> verifier().verify(Ivy.INSTANCE, "2.4.0", null, ivy));
+        assertFalse(Files.exists(ivy));
+    }
+
+    @Test
+    void ivyUnreadableChecksumIsSkippedForTheNextOne() throws Exception {
+        Path ivy = ivyZip();
+        served.put(ivyUrl(".sha512"), "apache-ivy-2.4.0-bin.zip: 12 34 56".getBytes(StandardCharsets.US_ASCII));
+        served.put(ivyUrl(".sha"), printMd("apache-ivy-2.4.0-bin.zip", Checksums.hex(ivy, Verification.SHA1)).getBytes(StandardCharsets.US_ASCII));
+
+        ToolVerifier.Outcome outcome = verifier().verify(Ivy.INSTANCE, "2.4.0", null, ivy);
+
+        assertEquals(Verification.SHA1, outcome.used());
+    }
+
     @Test
     void gradleChecksBySha256() throws Exception {
         Path gradleZip = directory.resolve("gradle-8.10.2-bin.zip");

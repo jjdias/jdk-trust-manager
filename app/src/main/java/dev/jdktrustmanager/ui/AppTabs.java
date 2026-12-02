@@ -2,6 +2,8 @@ package dev.jdktrustmanager.ui;
 
 import dev.jdktrustmanager.buildtools.BuildTools;
 import dev.jdktrustmanager.buildtools.HttpToolHttp;
+import dev.jdktrustmanager.buildtools.IvyCatalog;
+import dev.jdktrustmanager.buildtools.IvyInstaller;
 import dev.jdktrustmanager.buildtools.ToolAdopter;
 import dev.jdktrustmanager.buildtools.ToolCatalog;
 import dev.jdktrustmanager.buildtools.ToolHttp;
@@ -49,8 +51,8 @@ public final class AppTabs extends TabPane {
     /** Every tab after Java, wired to the real network, state files, and work queue, sharing one tool context. */
     public static AppTabs create(Node java, Node activity, Path root, JsonStores stores, WorkQueue queue, Supplier<Settings> settings,
             CatalogBrowser browser, DiscoClient client) {
-        ToolContext context = context(root, stores, queue, settings);
         ProfileStore profileStore = new ProfileStore(stores, AppFiles.profiles());
+        ToolContext context = context(root, stores, queue, settings, profileStore);
         ProfileActivator activator = new ProfileActivator(context, profileStore, browser, client);
         queue.subscribe(event -> {
             if (event.state() == WorkQueue.State.DONE || event.state() == WorkQueue.State.FAILED) {
@@ -71,12 +73,16 @@ public final class AppTabs extends TabPane {
         activator.changed();
     }
 
-    static ToolContext context(Path root, JsonStores stores, WorkQueue queue, Supplier<Settings> settings) {
+    static ToolContext context(Path root, JsonStores stores, WorkQueue queue, Supplier<Settings> settings,
+            ProfileStore profileStore) {
         ToolHttp http = new HttpToolHttp();
+        ToolVerifier verifier = new ToolVerifier(http, AppFiles.keysDir());
         return new ToolContext(root, AppFiles.tools(), stores, queue,
                 new ToolCatalog(http, stores, AppFiles.toolCatalog()),
-                new ToolInstaller(new ToolVerifier(http, AppFiles.keysDir()), AppFiles.zipCache()),
-                new ToolAdopter(), settings, AppFiles.installations());
+                new ToolInstaller(verifier, AppFiles.zipCache()),
+                new ToolAdopter(), settings, AppFiles.installations(),
+                new IvyCatalog(http, stores, AppFiles.ivyCatalog()),
+                new IvyInstaller(verifier, AppFiles.zipCache()), profileStore);
     }
 
     static List<ToolTab> toolTabs(ToolContext context) {
