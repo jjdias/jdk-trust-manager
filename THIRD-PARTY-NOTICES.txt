@@ -20,7 +20,7 @@ jackson-datatype-jsr310), in app\
   The license and NOTICE files are inside each jar under META-INF\.
   Source: https://github.com/FasterXML/jackson
 
-Bouncy Castle 1.86 (bcprov-jdk18on, bcpg-jdk18on, bcutil-jdk18on), in app\
+Bouncy Castle 1.87 (bcprov-jdk18on, bcpg-jdk18on, bcutil-jdk18on), in app\
   Used to check the PGP signatures of Maven and Ant downloads.
   License: Bouncy Castle License (an MIT-style license),
   https://www.bouncycastle.org/licence.html
