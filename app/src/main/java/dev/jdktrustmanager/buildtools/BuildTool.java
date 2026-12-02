@@ -3,10 +3,9 @@ package dev.jdktrustmanager.buildtools;
 import dev.jdktrustmanager.model.Tool;
 import java.io.IOException;
 import java.util.List;
-import java.util.Optional;
 
 /** Everything that differs between Maven, Ant, and Gradle. The screens, installer, and verifier are shared. */
-public interface BuildTool {
+public interface BuildTool extends Verifiable {
 
     Tool tool();
 
@@ -21,12 +20,10 @@ public interface BuildTool {
 
     String zipUrl(String version);
 
-    /** Checksum files to try, strongest first. Empty for Gradle, whose SHA-256 comes with the release. */
-    List<Checksum> checksumUrls(String version);
-
-    Optional<String> signatureUrl(String version);
-
-    Optional<String> keysUrl();
+    @Override
+    default String keysCacheName() {
+        return tool().name();
+    }
 
     /** Launcher paths relative to the home; the first one that exists is used. */
     List<String> launchers();

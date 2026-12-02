@@ -15,6 +15,8 @@ import java.util.regex.Pattern;
 
 public final class Checksums {
 
+    private static final Pattern SPACED_GROUPS = Pattern.compile("(?<=[0-9A-Fa-f])\\s+(?=[0-9A-Fa-f])");
+
     private Checksums() {
     }
 
@@ -36,7 +38,7 @@ public final class Checksums {
 
     /**
      * The first hex run of the right length in a checksum file, lower-cased. Handles {@code hash},
-     * {@code hash  name}, {@code hash *name}, and {@code MD5 (name) = hash}.
+     * {@code hash  name}, {@code hash *name}, and {@code MD5 (name) = hash}, and the same hash printed in spaced groups.
      */
     public static Optional<String> extract(String fileText, Verification kind) {
         int length = switch (kind) {
@@ -49,8 +51,16 @@ public final class Checksums {
         if (length < 0 || fileText == null) {
             return Optional.empty();
         }
-        Matcher matcher = Pattern.compile("(?<![0-9A-Fa-f])[0-9A-Fa-f]{" + length + "}(?![0-9A-Fa-f])").matcher(fileText);
-        return matcher.find() ? Optional.of(matcher.group().toLowerCase(Locale.ROOT)) : Optional.empty();
+        Pattern hash = Pattern.compile("(?<![0-9A-Fa-f])[0-9A-Fa-f]{" + length + "}(?![0-9A-Fa-f])");
+        Matcher matcher = hash.matcher(fileText);
+        if (!matcher.find()) {
+            // gpg --print-md layout: hex groups separated by spaces or line breaks.
+            matcher = hash.matcher(SPACED_GROUPS.matcher(fileText).replaceAll(""));
+            if (!matcher.find()) {
+                return Optional.empty();
+            }
+        }
+        return Optional.of(matcher.group().toLowerCase(Locale.ROOT));
     }
 
     static String label(Verification kind) {

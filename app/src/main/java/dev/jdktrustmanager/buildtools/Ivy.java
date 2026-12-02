@@ -14,7 +14,7 @@ import java.util.regex.Pattern;
  * Apache Ivy releases: where to get them, which Java they need, and which one suits an Ant. Minimum Java per the Ivy
  * release notes: up to 2.3.x Java 1.4 (stored as 4), 2.4.x Java 5, 2.5.0 Java 7, 2.5.1 and later Java 8.
  */
-public final class Ivy {
+public final class Ivy implements Verifiable {
 
     public static final Ivy INSTANCE = new Ivy();
     public static final String LIST_URL = "https://archive.apache.org/dist/ant/ivy/";
@@ -33,21 +33,25 @@ public final class Ivy {
         return LIST_URL + version + "/apache-ivy-" + version + "-bin.zip";
     }
 
+    @Override
     public List<Checksum> checksumUrls(String version) {
         String zip = zipUrl(version);
         return List.of(new Checksum(Verification.SHA512, zip + ".sha512"), new Checksum(Verification.SHA1, zip + ".sha1"),
                 new Checksum(Verification.SHA1, zip + ".sha"), new Checksum(Verification.MD5, zip + ".md5"));
     }
 
+    @Override
     public Optional<String> signatureUrl(String version) {
         return Optional.of(zipUrl(version) + ".asc");
     }
 
+    @Override
     public Optional<String> keysUrl() {
         return Optional.of("https://downloads.apache.org/ant/KEYS");
     }
 
     /** Ivy is signed with Ant's keys, so it shares the cached Ant KEYS. */
+    @Override
     public String keysCacheName() {
         return "ANT";
     }
