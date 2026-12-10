@@ -64,6 +64,7 @@ Get-FileHash .\JdkTrustManager-*-windows-x64.zip -Algorithm SHA256
 - A profile that uses a version that isn't installed lists it and offers to install it first. Nothing changes on `PATH` if an install fails.
 - The tab shows which profile matches your current setup. A one-off switch on another tab means none does.
 - The top bar has a profile menu button next to **Options**, on every tab. It shows the profile that matches your current setup, or `custom` when none does, and `unavailable` (disabled) when `profiles.json` can't be read. A status line beside it reports progress. Picking a profile lists the same changes as the Profiles tab and always asks for confirmation first. Missing versions are offered for install first. Cancelling, or picking the active profile, changes nothing.
+- **Open terminal** (on the Profiles tab, and in the profile menu at the top) opens a console already set to that profile: `JAVA_HOME`, the tool variables, and the profile's `bin` folders first on `PATH`. Nothing in your user environment changes, so terminals for different profiles can run side by side. Each profile also has a script, `<root>\profiles\<name>.cmd` (`C:\Java\profiles` by default). Double-click it, pin it, or use it as the command line of a Windows Terminal profile to get the same console without opening the app. Run it inside a terminal that's already open (an IDE terminal, say) to switch just that window and stay in the current folder. The app rewrites these scripts when profiles or installs change, so edits to them are lost. It never touches other files in that folder.
 
 ## Layout
 
@@ -133,7 +134,7 @@ One test installs a cached Temurin 21 zip. It is skipped until that zip is in `%
 
 ## Out of scope for now
 
-Linux and macOS, SDKMAN, Scoop, winget, JRE packages, native-image kits, early-access builds (behind a setting), editing private keys, per-profile trusted certificates, and Maven Wrapper or Gradle Wrapper downloads (projects using `mvnw` or `gradlew` keep fetching their own version). Profile terminals are planned next; see [roadmap.md](roadmap.md).
+Linux and macOS, SDKMAN, Scoop, winget, JRE packages, native-image kits, early-access builds (behind a setting), editing private keys, per-profile trusted certificates, and Maven Wrapper or Gradle Wrapper downloads (projects using `mvnw` or `gradlew` keep fetching their own version). See [roadmap.md](roadmap.md) for what's built and what's next.
 
 ## License
 
