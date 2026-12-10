@@ -10,9 +10,11 @@ import java.util.concurrent.Executors;
 import javafx.application.Platform;
 import javafx.geometry.Pos;
 import javafx.scene.control.Label;
+import javafx.scene.control.Menu;
 import javafx.scene.control.MenuButton;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.OverrunStyle;
+import javafx.scene.control.SeparatorMenuItem;
 import javafx.scene.control.Tooltip;
 import javafx.scene.layout.HBox;
 
@@ -24,6 +26,7 @@ public final class ProfileSwitcher extends HBox {
     private final ProfileActivator activator;
     private final ToolContext context;
     private final ProfileStore store;
+    private final ProfileTerminals terminals;
     private final MenuButton button = new MenuButton(SwitcherModel.title(Optional.empty(), false));
     private final Label status = new Label();
     private final ExecutorService worker = Executors.newSingleThreadExecutor(runnable -> {
@@ -33,8 +36,9 @@ public final class ProfileSwitcher extends HBox {
     });
     private ProfileState state = ProfileState.empty();
 
-    ProfileSwitcher(ProfileActivator activator, ToolContext context, ProfileStore store) {
+    ProfileSwitcher(ProfileActivator activator, ToolContext context, ProfileStore store, ProfileTerminals terminals) {
         super(Spacing.GAP);
+        this.terminals = terminals;
         this.activator = activator;
         this.context = context;
         this.store = store;
@@ -76,12 +80,22 @@ public final class ProfileSwitcher extends HBox {
             return List.of(none);
         }
         var current = SwitcherModel.selected(items, read.active());
-        return items.stream().map(item -> {
+        List<MenuItem> menu = new java.util.ArrayList<>(items.stream().map(item -> {
             boolean isActive = current.isPresent() && current.get().equals(item);
             MenuItem menuItem = new MenuItem(isActive ? item.label() + "   (active)" : item.label());
             menuItem.setOnAction(event -> Platform.runLater(() -> pick(item)));
             return menuItem;
-        }).toList();
+        }).toList());
+        Menu open = new Menu("Open terminal");
+        for (Profile profile : read.profiles()) {
+            MenuItem item = new MenuItem(profile.name());
+            item.setMnemonicParsing(false);
+            item.setOnAction(event -> terminals.open(profile, text -> Platform.runLater(() -> status.setText(text))));
+            open.getItems().add(item);
+        }
+        menu.add(new SeparatorMenuItem());
+        menu.add(open);
+        return menu;
     }
 
     private void pick(SwitcherModel.Item item) {
