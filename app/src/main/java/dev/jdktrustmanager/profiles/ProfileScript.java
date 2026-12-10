@@ -54,9 +54,17 @@ public final class ProfileScript {
         lines.add("set \"PATH=" + path + "%PATH%\"");
         lines.addAll(checks);
         lines.add("echo Profile " + name + ": " + escapeText(String.join(", ", labels)));
-        lines.add("echo %cmdcmdline% | findstr /i /c:\"%~nx0\" >nul || goto :eof");
-        lines.add("cd /d \"%USERPROFILE%\"");
-        lines.add("cmd /k");
+        // Started on its own (double-click, Start menu, Windows Terminal, the app) when cmd's own command line names
+        // this file; cmd compares the text itself, so non-ASCII names work. Typed into an open cmd, it stops here.
+        // Its quotes are dropped first, or they would split the comparison. The helper variable ends with endlocal.
+        lines.add("setlocal EnableDelayedExpansion");
+        lines.add("set \"JKM_LINE=!cmdcmdline:\"=!\"");
+        lines.add("if /i \"!JKM_LINE:%~nx0=!\"==\"!JKM_LINE!\" (endlocal & goto :eof)");
+        lines.add("endlocal");
+        // Only a double-click starts in the script's own folder; anywhere else (a project, the user folder) stays put.
+        lines.add("if /i \"%CD%\\\"==\"%~dp0\" cd /d \"%USERPROFILE%\"");
+        // Parsed whole before the prompt starts: nothing is read from this file afterwards, and one exit closes it.
+        lines.add("cmd /k & exit");
         if (lines.stream().anyMatch(line -> line.chars().anyMatch(c -> c > 127))) {
             lines.add(2, "chcp 65001 >nul");
         }
@@ -83,7 +91,7 @@ public final class ProfileScript {
     }
 
     private static String clean(String name) {
-        String text = (name == null ? "" : name.trim()).replaceAll("[\\\\/:*?\"<>|%!^&]", "_");
+        String text = (name == null ? "" : name.trim()).replaceAll("[\\\\/:*?\"<>|%!^&=\\p{Cntrl}]", "_");
         int end = text.length();
         while (end > 0 && (text.charAt(end - 1) == '.' || text.charAt(end - 1) == ' ')) {
             end--;
@@ -97,7 +105,7 @@ public final class ProfileScript {
 
     /** For rem, title, and echo lines: carets first, then the other metacharacters, then percent signs. */
     static String escapeText(String text) {
-        return text.replace("^", "^^").replace("&", "^&").replace("|", "^|").replace("<", "^<").replace(">", "^>")
+        return text.replaceAll("\\p{Cntrl}", " ").replace("^", "^^").replace("&", "^&").replace("|", "^|").replace("<", "^<").replace(">", "^>")
                 .replace("%", "%%");
     }
 

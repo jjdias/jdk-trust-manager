@@ -50,9 +50,12 @@ class ProfileScriptTest {
                 "if not exist \"C:\\Java\\build-tools\\maven-3.3.9\\bin\" echo Not installed: Maven 3.3.9. Install it in JDK Trust Manager.",
                 "if not exist \"C:\\Java\\build-tools\\ant-1.9.16\\bin\" echo Not installed: Ant 1.9.16. Install it in JDK Trust Manager.",
                 "echo Profile Release 4.2: temurin 8, Maven 3.3.9, Ant 1.9.16",
-                "echo %cmdcmdline% | findstr /i /c:\"%~nx0\" >nul || goto :eof",
-                "cd /d \"%USERPROFILE%\"",
-                "cmd /k") + "\r\n";
+                "setlocal EnableDelayedExpansion",
+                "set \"JKM_LINE=!cmdcmdline:\"=!\"",
+                "if /i \"!JKM_LINE:%~nx0=!\"==\"!JKM_LINE!\" (endlocal & goto :eof)",
+                "endlocal",
+                "if /i \"%CD%\\\"==\"%~dp0\" cd /d \"%USERPROFILE%\"",
+                "cmd /k & exit") + "\r\n";
 
         assertEquals(expected, ProfileScript.text(resolved("Release 4.2", ROOT.resolve("temurin-8"), "3.3.9", "1.9.16")));
     }
@@ -110,6 +113,16 @@ class ProfileScriptTest {
 
         assertEquals(List.of("a/b", "A_B", "a:b"), List.copyOf(files.keySet()));
         assertEquals(List.of("a_b", "A_B (2)", "a_b (3)"), List.copyOf(files.values()));
+    }
+
+    @Test
+    void equalsAndControlCharacters() {
+        Map<String, String> files = ProfileScript.fileNames(named("a=b", "x\ty"));
+        List<String> lines = lines(ProfileScript.text(resolved("x\ty", ROOT.resolve("temurin-8"), null, null)));
+
+        assertEquals("a_b", files.get("a=b"));
+        assertEquals("x_y", files.get("x\ty"));
+        assertEquals("title x y", lines.get(2));
     }
 
     @Test

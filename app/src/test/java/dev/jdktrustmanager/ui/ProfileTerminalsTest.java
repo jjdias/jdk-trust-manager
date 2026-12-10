@@ -47,9 +47,13 @@ class ProfileTerminalsTest {
     }
 
     @Test
-    void commandStartsANewConsole() {
-        assertEquals(List.of("cmd.exe", "/c", "start", "", "C:\\Java\\profiles\\Release 4.2.cmd"),
-                TerminalLauncher.command(Path.of("C:\\Java\\profiles\\Release 4.2.cmd")));
+    void commandStartsANewConsoleInTheUserFolder() {
+        ProcessBuilder builder = TerminalLauncher.builder(Path.of("C:\\Java\\profiles\\Release 4.2.cmd"));
+
+        assertEquals(List.of("cmd.exe", "/c", "start", "", "C:\\Java\\profiles\\Release 4.2.cmd"), builder.command());
+        assertEquals(new java.io.File(System.getProperty("user.home")), builder.directory());
+        assertEquals(ProcessBuilder.Redirect.DISCARD, builder.redirectOutput());
+        assertEquals(ProcessBuilder.Redirect.DISCARD, builder.redirectError());
     }
 
     @Test
