@@ -42,6 +42,8 @@ public final class ProfilesPane extends BorderPane {
     private final Button delete = new Button("Delete");
     private final Button activate = new Button("Activate");
     private final Button applyToIntellij = new Button("Apply to IntelliJ project…");
+    /** True from an Apply click until that flow ends, so two applies can't overlap. FX thread only. */
+    private boolean applying;
     private ProfileState snapshot = ProfileState.empty();
     private final ExecutorService worker = Executors.newSingleThreadExecutor(runnable -> {
         Thread thread = new Thread(runnable, "jkm-profiles");
@@ -134,7 +136,7 @@ public final class ProfilesPane extends BorderPane {
         edit.setDisable(broken || none);
         delete.setDisable(broken || none);
         activate.setDisable(broken || none);
-        applyToIntellij.setDisable(broken || none);
+        applyToIntellij.setDisable(applying || broken || none);
     }
 
     private void showDetails(Profile profile) {
@@ -222,6 +224,8 @@ public final class ProfilesPane extends BorderPane {
     }
 
     private void applyToIntellij(Profile profile) {
+        applying = true;
+        enableButtons();
         DirectoryChooser chooser = new DirectoryChooser();
         chooser.setTitle("Choose the IntelliJ project folder");
         File home = new File(System.getProperty("user.home"));
@@ -230,10 +234,12 @@ public final class ProfilesPane extends BorderPane {
         }
         File chosen = chooser.showDialog(getScene() == null ? null : getScene().getWindow());
         if (chosen == null) {
+            endApply(null);
             return;
         }
         Path project = chosen.toPath();
         String projectName = project.getFileName() == null ? project.toString() : project.getFileName().toString();
+        status.setText("Checking…");
         worker.execute(() -> {
             try {
                 String appData = System.getenv("APPDATA");
@@ -243,28 +249,40 @@ public final class ProfilesPane extends BorderPane {
                 Platform.runLater(() -> {
                     if (ConfirmDialog.confirm(this, Confirmations.applyToIntellij(profile.name(), projectName, plan.summary()))) {
                         writeIntellij(profile, projectName, plan);
+                    } else {
+                        endApply("");
                     }
                 });
             } catch (IOException | RuntimeException ex) {
-                report(ex);
+                Platform.runLater(() -> endApply(message(ex)));
             }
         });
     }
 
     private void writeIntellij(Profile profile, String projectName, ProjectApply.ApplyPlan plan) {
         worker.execute(() -> {
+            String text;
             try {
                 ProjectApply.write(plan, IdeaConfigs::running);
-                String text = "Applied " + profile.name() + " to " + projectName + ". Open it in IntelliJ.";
-                Platform.runLater(() -> status.setText(text));
+                text = "Applied " + profile.name() + " to " + projectName + ". Open it in IntelliJ.";
             } catch (IOException | RuntimeException ex) {
-                report(ex);
+                text = message(ex);
             }
+            String done = text;
+            Platform.runLater(() -> endApply(done));
         });
     }
 
-    private void report(Exception ex) {
-        String text = ex.getMessage() == null ? ex.toString() : ex.getMessage();
-        Platform.runLater(() -> status.setText(text));
+    /** Ends an apply flow on the FX thread: shows {@code text} unless null, then re-enables the button. */
+    private void endApply(String text) {
+        if (text != null) {
+            status.setText(text);
+        }
+        applying = false;
+        enableButtons();
+    }
+
+    private static String message(Exception ex) {
+        return ex.getMessage() == null ? ex.toString() : ex.getMessage();
     }
 }
