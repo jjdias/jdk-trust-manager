@@ -87,7 +87,7 @@ All paths in these files use forward slashes.
 - **Annotations and javadoc:** empty composites; IntelliJ attaches its own annotations.
 - **Existing entries:**
   - Same name, same home → replaced in place (refreshes the roots after a JDK update).
-  - Same name, different home → the apply stops: "IntelliJ already has a JDK called temurin-17 that points to D:\jdks\17. Rename it in IntelliJ, then apply again." Nothing is written anywhere.
+  - Same name, different home → the apply stops: "IntelliJ already has a JDK called temurin-17 that points to D:\jdks\17 in IntelliJIdea2025.2. Rename it in IntelliJ, then apply again." Nothing is written anywhere.
   - Different name, same home (the user registered it before, e.g. as "17") → left alone, and ours is added next to it. Two entries for one folder are harmless, and the project then uses the same name in every IntelliJ version.
 - **Same home** means the same absolute path after normalising, compared without case and ignoring slash direction and a trailing slash.
 

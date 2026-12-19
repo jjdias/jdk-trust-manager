@@ -43,7 +43,7 @@
   - JDK missing: `Install <jdk slot label> first.` (e.g. `Install temurin 17 first.`)
   - No configs: `IntelliJ IDEA wasn't found in %APPDATA%\JetBrains.`
   - Running: `Close IntelliJ IDEA first. It overwrites these files when it exits.`
-  - Name clash: `IntelliJ already has a JDK called <name> that points to <home with backslashes>. Rename it in IntelliJ, then apply again.`
+  - Name clash: `IntelliJ already has a JDK called <name> that points to <home with backslashes> in <config folder name>. Rename it in IntelliJ, then apply again.`
   - No modules: `Can't read the modules of <sdk name>.`
   - Summary, register: `Register <sdk name> in <config names joined: "A", "A and B", "A, B and C">`
   - Summary, project: `Project JDK: <sdk name> (language level <major>)`
@@ -233,7 +233,7 @@ The element paths are exactly the spec's samples.
 - Produces:
   - `static List<Path> IdeaConfigs.find(Path jetbrainsBaseOrNull) throws IOException`. It returns empty when the base is null or missing.
   - `static boolean IdeaConfigs.running()`. It checks `ProcessHandle.allProcesses()` for `info().command()` with the file name `idea64.exe` or `idea.exe`, ignoring case.
-  - `public record ApplyPlan(List<String> summary, Map<Path, String> files)` (nested in `ProjectApply`). `files` is a `LinkedHashMap` in write order: the jdk tables in config order, then `misc.xml`, `workspace.xml`, `gradle.xml`.
+  - `public record ApplyPlan(List<String> summary, Map<Path, String> files, Map<Path, Optional<String>> originals)` (nested in `ProjectApply`; `originals` is each planned file's text at plan time, empty if absent, and `write` refuses with `<path> changed after the check. Apply again.` if any differs). `files` is a `LinkedHashMap` in write order: the jdk tables in config order, then `misc.xml`, `workspace.xml`, `gradle.xml`.
   - `static ApplyPlan ProjectApply.plan(ProfileResolver.Resolved resolved, Path project, List<Path> configs, BooleanSupplier ideaRunning) throws IOException`.
   - `static void ProjectApply.write(ApplyPlan plan, BooleanSupplier ideaRunning) throws IOException`.
 

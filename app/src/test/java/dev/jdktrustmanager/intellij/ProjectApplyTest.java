@@ -15,6 +15,7 @@ import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -155,7 +156,30 @@ class ProjectApplyTest {
                 </application>
                 """);
         Map<Path, String> before = snapshot();
-        assertThrows(SdkNameTakenException.class, () -> plan(resolved("3.9.9", null)));
+        SdkNameTakenException ex = assertThrows(SdkNameTakenException.class, () -> plan(resolved("3.9.9", null)));
+        assertEquals("IntelliJ already has a JDK called temurin-17 that points to D:\\other in IntelliJIdea2026.3. "
+                + "Rename it in IntelliJ, then apply again.", ex.getMessage());
+        assertEquals(before, snapshot());
+    }
+
+    @Test
+    void unreadableFileIsNamed() throws IOException {
+        Path table = cfgU.resolve("options/jdk.table.xml");
+        file(table, "not xml");
+        IOException ex = assertThrows(IOException.class, () -> plan(resolved(null, null)));
+        assertTrue(ex.getMessage().startsWith("Can't read "), ex.getMessage());
+        assertTrue(ex.getMessage().contains(table.toString()), ex.getMessage());
+        assertTrue(ex.getCause() != null);
+    }
+
+    @Test
+    void fileChangedAfterPlanWritesNothing() throws IOException {
+        file(idea.resolve("misc.xml"), "<project version=\"4\"/>");
+        ApplyPlan plan = plan(resolved("3.9.9", null));
+        file(idea.resolve("misc.xml"), "<project version=\"4\"><component name=\"Changed\"/></project>");
+        Map<Path, String> before = snapshot();
+        IOException ex = assertThrows(IOException.class, () -> ProjectApply.write(plan, () -> false));
+        assertEquals(idea.resolve("misc.xml") + " changed after the check. Apply again.", ex.getMessage());
         assertEquals(before, snapshot());
     }
 
@@ -189,7 +213,14 @@ class ProjectApplyTest {
         files.put(b, "B1");
         files.put(c, "C1");
         files.put(d, "D1");
-        assertThrows(IOException.class, () -> ProjectApply.write(new ApplyPlan(List.of(), files), () -> false));
+        Map<Path, Optional<String>> originals = new LinkedHashMap<>();
+        originals.put(a, Optional.of("A0"));
+        originals.put(b, Optional.empty());
+        originals.put(c, Optional.empty());
+        originals.put(d, Optional.empty());
+        IOException ex = assertThrows(IOException.class,
+                () -> ProjectApply.write(new ApplyPlan(List.of(), files, originals), () -> false));
+        assertFalse(ex.getMessage().contains("changed after the check"), ex.getMessage());
         assertEquals("A0", Files.readString(a));
         assertFalse(Files.exists(b));
         assertFalse(Files.exists(d));
@@ -204,7 +235,9 @@ class ProjectApplyTest {
         file(Path.of(a + ".jkm-backup").resolve("keep.txt"), "x");
         Map<Path, String> files = new LinkedHashMap<>();
         files.put(a, "A2");
-        assertThrows(IOException.class, () -> ProjectApply.write(new ApplyPlan(List.of(), files), () -> false));
+        IOException ex = assertThrows(IOException.class,
+                () -> ProjectApply.write(new ApplyPlan(List.of(), files, Map.of(a, Optional.of("A1"))), () -> false));
+        assertFalse(ex.getMessage().contains("changed after the check"), ex.getMessage());
         assertEquals("A1", Files.readString(a));
     }
 }

@@ -40,9 +40,8 @@ public final class JdkTable {
         } else {
             String otherHome = expandUserHome(valueOf(existing, "homePath"));
             if (otherHome == null || !sameHomeKey(otherHome).equals(sameHomeKey(homeValue))) {
-                throw new SdkNameTakenException("IntelliJ already has a JDK called " + jdk.name()
-                        + " that points to " + (otherHome == null ? "" : otherHome.replace('/', '\\'))
-                        + ". Rename it in IntelliJ, then apply again.");
+                throw new SdkNameTakenException(jdk.name(),
+                        otherHome == null ? "" : otherHome.replace('/', '\\'), null);
             }
             comp.replaceChild(entry, existing);
         }

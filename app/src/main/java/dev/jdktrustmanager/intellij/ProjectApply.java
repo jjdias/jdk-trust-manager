@@ -17,8 +17,16 @@ import java.util.function.BooleanSupplier;
 /** Checks everything, builds the new file contents, and writes them with backups and rollback. */
 public final class ProjectApply {
 
-    /** Summary lines plus the new content of each file, in write order. */
-    public record ApplyPlan(List<String> summary, Map<Path, String> files) {
+    /**
+     * Summary lines, the new content of each file in write order, and each file's text when planned
+     * (empty if it didn't exist), so the write can refuse files that changed since.
+     */
+    public record ApplyPlan(List<String> summary, Map<Path, String> files, Map<Path, Optional<String>> originals) {
+    }
+
+    /** Reads or parses one file; an IOException from it is reported with the file's path. */
+    private interface FileStep<T> {
+        T apply(String text) throws IOException;
     }
 
     static final String RUNNING = "Close IntelliJ IDEA first. It overwrites these files when it exits.";
@@ -45,23 +53,30 @@ public final class ProjectApply {
         JdkRoots.JdkInfo jdk = JdkRoots.read(resolved.jdk().folder(), resolved.profile().jdk().major());
         String sdk = jdk.name();
         Map<Path, String> files = new LinkedHashMap<>();
+        Map<Path, Optional<String>> originals = new LinkedHashMap<>();
         List<String> names = new ArrayList<>();
         for (Path config : configs) {
-            names.add(config.getFileName().toString());
+            String configName = config.getFileName().toString();
+            names.add(configName);
             Path table = config.resolve("options").resolve("jdk.table.xml");
-            files.put(table, JdkTable.update(read(table), jdk));
+            try {
+                files.put(table, step(table, originals, text -> JdkTable.update(text, jdk)));
+            } catch (SdkNameTakenException e) {
+                throw e.in(configName);
+            }
         }
         List<String> summary = new ArrayList<>();
         summary.add("Register " + sdk + " in " + join(names));
         summary.add("Project JDK: " + sdk + " (language level " + jdk.major() + ")");
         Path misc = idea.resolve("misc.xml");
-        files.put(misc, ProjectFiles.misc(read(misc), sdk, jdk.major()));
+        files.put(misc, step(misc, originals, text -> ProjectFiles.misc(text, sdk, jdk.major())));
 
         ProfileResolver.Slot maven = resolved.tools().get(Tool.MAVEN);
         if (maven != null) {
             if (maven.installed()) {
                 Path workspace = idea.resolve("workspace.xml");
-                files.put(workspace, ProjectFiles.workspace(read(workspace), maven.folder(), sdk));
+                files.put(workspace, step(workspace, originals,
+                        text -> ProjectFiles.workspace(text, maven.folder(), sdk)));
                 summary.add("Maven: " + maven.folder() + ", importer JDK " + sdk);
             } else {
                 summary.add(maven.label() + ": skipped, not installed");
@@ -71,7 +86,8 @@ public final class ProjectApply {
         if (gradle != null) {
             if (gradle.installed()) {
                 Path gradleXml = idea.resolve("gradle.xml");
-                Optional<String> text = ProjectFiles.gradle(read(gradleXml), gradle.folder(), sdk);
+                Optional<String> text = step(gradleXml, originals,
+                        t -> ProjectFiles.gradle(t, gradle.folder(), sdk));
                 if (text.isPresent()) {
                     files.put(gradleXml, text.get());
                     summary.add("Gradle: " + gradle.folder() + ", JVM " + sdk);
@@ -82,12 +98,33 @@ public final class ProjectApply {
                 summary.add(gradle.label() + ": skipped, not installed");
             }
         }
-        return new ApplyPlan(List.copyOf(summary), files);
+        originals.keySet().retainAll(files.keySet());
+        return new ApplyPlan(List.copyOf(summary), files, originals);
+    }
+
+    /** Reads the file, records its text, and runs the step; other IOExceptions name the file. */
+    private static <T> T step(Path file, Map<Path, Optional<String>> originals, FileStep<T> step)
+            throws IOException {
+        try {
+            String text = read(file);
+            originals.put(file, Optional.ofNullable(text));
+            return step.apply(text);
+        } catch (SdkNameTakenException e) {
+            throw e;
+        } catch (IOException e) {
+            throw new IOException("Can't read " + file + ": " + e.getMessage(), e);
+        }
     }
 
     public static void write(ApplyPlan plan, BooleanSupplier ideaRunning) throws IOException {
         if (ideaRunning.getAsBoolean()) {
             throw new IOException(RUNNING);
+        }
+        for (Path file : plan.files().keySet()) {
+            Optional<String> was = plan.originals().get(file);
+            if (was == null || !was.equals(Optional.ofNullable(read(file)))) {
+                throw new IOException(file + " changed after the check. Apply again.");
+            }
         }
         Map<Path, Boolean> restorable = new LinkedHashMap<>();
         try {
