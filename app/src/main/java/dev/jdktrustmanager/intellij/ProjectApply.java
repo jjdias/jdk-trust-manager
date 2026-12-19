@@ -89,18 +89,20 @@ public final class ProjectApply {
         if (ideaRunning.getAsBoolean()) {
             throw new IOException(RUNNING);
         }
-        Map<Path, Boolean> existed = new LinkedHashMap<>();
+        Map<Path, Boolean> restorable = new LinkedHashMap<>();
         try {
             for (Map.Entry<Path, String> entry : plan.files().entrySet()) {
                 Path file = entry.getKey();
                 boolean exists = Files.exists(file);
-                existed.put(file, exists);
                 Path parent = file.getParent();
                 if (parent != null) {
                     Files.createDirectories(parent);
                 }
                 if (exists) {
                     Files.copy(file, backup(file), StandardCopyOption.REPLACE_EXISTING);
+                    restorable.put(file, true);
+                } else {
+                    restorable.put(file, false);
                 }
                 Path part = part(file);
                 Files.writeString(part, entry.getValue());
@@ -111,19 +113,19 @@ public final class ProjectApply {
                 }
             }
         } catch (IOException | RuntimeException failure) {
-            rollback(plan, existed, failure);
+            rollback(plan, restorable, failure);
             throw failure;
         }
     }
 
-    private static void rollback(ApplyPlan plan, Map<Path, Boolean> existed, Exception failure) {
+    private static void rollback(ApplyPlan plan, Map<Path, Boolean> restorable, Exception failure) {
         for (Path file : plan.files().keySet()) {
-            Boolean had = existed.get(file);
+            Boolean had = restorable.get(file);
             try {
-                Files.deleteIfExists(part(file));
                 if (had == null) {
                     continue;
                 }
+                Files.deleteIfExists(part(file));
                 if (had) {
                     Path backup = backup(file);
                     if (Files.exists(backup)) {

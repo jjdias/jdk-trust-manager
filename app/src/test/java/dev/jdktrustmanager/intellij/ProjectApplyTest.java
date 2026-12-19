@@ -196,4 +196,15 @@ class ProjectApplyTest {
         assertFalse(Files.exists(Path.of(a + ".part")));
         assertFalse(Files.exists(Path.of(b + ".part")));
     }
+
+    @Test
+    void failedBackupLeavesFileUntouched() throws IOException {
+        Path a = tmp.resolve("out/a.xml");
+        file(a, "A1");
+        file(Path.of(a + ".jkm-backup").resolve("keep.txt"), "x");
+        Map<Path, String> files = new LinkedHashMap<>();
+        files.put(a, "A2");
+        assertThrows(IOException.class, () -> ProjectApply.write(new ApplyPlan(List.of(), files), () -> false));
+        assertEquals("A1", Files.readString(a));
+    }
 }
