@@ -1,0 +1,199 @@
+package dev.jdktrustmanager.intellij;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.jdktrustmanager.intellij.ProjectApply.ApplyPlan;
+import dev.jdktrustmanager.model.JdkRef;
+import dev.jdktrustmanager.model.Profile;
+import dev.jdktrustmanager.profiles.ProfileResolver;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+class ProjectApplyTest {
+
+    private static final String RUNNING = "Close IntelliJ IDEA first. It overwrites these files when it exits.";
+
+    @TempDir
+    Path tmp;
+
+    Path root;
+    Path idea;
+    Path cfgIC;
+    Path cfgU;
+    Path mavenHome;
+    Path gradleHome;
+
+    private static void file(Path path, String content) throws IOException {
+        Files.createDirectories(path.getParent());
+        Files.writeString(path, content);
+    }
+
+    @BeforeEach
+    void setUp() throws IOException {
+        root = tmp.resolve("root");
+        Path jdk = root.resolve("temurin-17");
+        file(jdk.resolve("release"), "JAVA_VERSION=\"17.0.13\"\nMODULES=\"java.base java.logging\"\n");
+        file(jdk.resolve("bin/java.exe"), "x");
+        mavenHome = root.resolve("build-tools").resolve("maven-3.9.9");
+        file(mavenHome.resolve("bin/mvn.cmd"), "x");
+        gradleHome = root.resolve("build-tools").resolve("gradle-8.10");
+        file(gradleHome.resolve("bin/gradle.bat"), "x");
+        idea = tmp.resolve("proj").resolve(".idea");
+        Files.createDirectories(idea);
+        cfgIC = tmp.resolve("JetBrains").resolve("IdeaIC2025.2");
+        cfgU = tmp.resolve("JetBrains").resolve("IntelliJIdea2026.3");
+        Files.createDirectories(cfgIC);
+        Files.createDirectories(cfgU);
+    }
+
+    private ProfileResolver.Resolved resolved(String maven, String gradle) {
+        return ProfileResolver.resolve(new Profile("p", new JdkRef("temurin", 17), maven, null, gradle), root);
+    }
+
+    private ApplyPlan plan(ProfileResolver.Resolved r) throws IOException {
+        return ProjectApply.plan(r, tmp.resolve("proj"), List.of(cfgIC, cfgU), () -> false);
+    }
+
+    private Map<Path, String> snapshot() throws IOException {
+        Map<Path, String> all = new LinkedHashMap<>();
+        try (Stream<Path> walk = Files.walk(tmp)) {
+            for (Path p : walk.filter(Files::isRegularFile).sorted().toList()) {
+                all.put(p, Files.readString(p));
+            }
+        }
+        return all;
+    }
+
+    private static final String LINKED = "<project version=\"4\"><component name=\"GradleSettings\">"
+            + "<option name=\"linkedExternalProjectsSettings\"><GradleProjectSettings>"
+            + "<option name=\"externalProjectPath\" value=\"$PROJECT_DIR$\"/></GradleProjectSettings>"
+            + "</option></component></project>";
+
+    @Test
+    void planListsEveryChange() throws IOException {
+        ApplyPlan plan = plan(resolved("3.9.9", "8.10"));
+        assertEquals(List.of(
+                "Register temurin-17 in IdeaIC2025.2 and IntelliJIdea2026.3",
+                "Project JDK: temurin-17 (language level 17)",
+                "Maven: " + mavenHome + ", importer JDK temurin-17",
+                "Gradle: skipped, the project isn't linked to Gradle in IntelliJ"), plan.summary());
+        assertEquals(List.of(cfgIC.resolve("options/jdk.table.xml"), cfgU.resolve("options/jdk.table.xml"),
+                idea.resolve("misc.xml"), idea.resolve("workspace.xml")), List.copyOf(plan.files().keySet()));
+    }
+
+    @Test
+    void linkedGradleIsWritten() throws IOException {
+        file(idea.resolve("gradle.xml"), LINKED);
+        ApplyPlan plan = plan(resolved("3.9.9", "8.10"));
+        assertTrue(plan.summary().contains("Gradle: " + gradleHome + ", JVM temurin-17"));
+        assertEquals(idea.resolve("gradle.xml"), List.copyOf(plan.files().keySet()).get(4));
+    }
+
+    @Test
+    void missingToolIsSkipped() throws IOException {
+        ApplyPlan plan = plan(resolved("3.3.9", null));
+        assertTrue(plan.summary().contains("Maven 3.3.9: skipped, not installed"));
+        assertFalse(plan.files().containsKey(idea.resolve("workspace.xml")));
+    }
+
+    @Test
+    void refusesFolderWithoutIdea() throws IOException {
+        Files.delete(idea);
+        IOException ex = assertThrows(IOException.class, () -> plan(resolved(null, null)));
+        assertEquals("This folder has no .idea folder. Open it in IntelliJ once, close IntelliJ, then apply again.",
+                ex.getMessage());
+    }
+
+    @Test
+    void refusesMissingJdk() {
+        ProfileResolver.Resolved r = ProfileResolver.resolve(
+                new Profile("p", new JdkRef("temurin", 21), null, null, null), root);
+        IOException ex = assertThrows(IOException.class, () -> plan(r));
+        assertEquals("Install temurin 21 first.", ex.getMessage());
+    }
+
+    @Test
+    void refusesWhenNoIntellijFound() {
+        IOException ex = assertThrows(IOException.class,
+                () -> ProjectApply.plan(resolved(null, null), tmp.resolve("proj"), List.of(), () -> false));
+        assertEquals("IntelliJ IDEA wasn't found in %APPDATA%\\JetBrains.", ex.getMessage());
+    }
+
+    @Test
+    void refusesWhileIntellijRuns() throws IOException {
+        IOException ex = assertThrows(IOException.class,
+                () -> ProjectApply.plan(resolved(null, null), tmp.resolve("proj"), List.of(cfgIC), () -> true));
+        assertEquals(RUNNING, ex.getMessage());
+        ApplyPlan plan = plan(resolved(null, null));
+        IOException ex2 = assertThrows(IOException.class, () -> ProjectApply.write(plan, () -> true));
+        assertEquals(RUNNING, ex2.getMessage());
+    }
+
+    @Test
+    void nameClashInSecondConfigWritesNothing() throws IOException {
+        file(cfgU.resolve("options/jdk.table.xml"), """
+                <?xml version="1.0" encoding="UTF-8"?>
+                <application>
+                  <component name="ProjectJdkTable">
+                    <jdk version="2">
+                      <name value="temurin-17" />
+                      <type value="JavaSDK" />
+                      <homePath value="D:/other" />
+                    </jdk>
+                  </component>
+                </application>
+                """);
+        Map<Path, String> before = snapshot();
+        assertThrows(SdkNameTakenException.class, () -> plan(resolved("3.9.9", null)));
+        assertEquals(before, snapshot());
+    }
+
+    @Test
+    void writeBacksUpAndReplaces() throws IOException {
+        String old = "<project version=\"4\"/>";
+        file(idea.resolve("misc.xml"), old);
+        ApplyPlan plan = plan(resolved(null, null));
+        ProjectApply.write(plan, () -> false);
+        assertEquals(old, Files.readString(idea.resolve("misc.xml.jkm-backup")));
+        assertEquals(plan.files().get(idea.resolve("misc.xml")), Files.readString(idea.resolve("misc.xml")));
+        for (Path p : plan.files().keySet()) {
+            assertEquals(plan.files().get(p), Files.readString(p));
+        }
+        try (Stream<Path> walk = Files.walk(tmp)) {
+            assertTrue(walk.noneMatch(p -> p.toString().endsWith(".part")));
+        }
+    }
+
+    @Test
+    void rollsBackWhenAWriteFails() throws IOException {
+        Path a = tmp.resolve("out/a.xml");
+        Path b = tmp.resolve("out/b.xml");
+        Path blocker = tmp.resolve("blocker");
+        Path c = blocker.resolve("c.xml");
+        Path d = tmp.resolve("out/d.xml");
+        file(a, "A0");
+        Files.writeString(blocker, "i am a file");
+        Map<Path, String> files = new LinkedHashMap<>();
+        files.put(a, "A1");
+        files.put(b, "B1");
+        files.put(c, "C1");
+        files.put(d, "D1");
+        assertThrows(IOException.class, () -> ProjectApply.write(new ApplyPlan(List.of(), files), () -> false));
+        assertEquals("A0", Files.readString(a));
+        assertFalse(Files.exists(b));
+        assertFalse(Files.exists(d));
+        assertFalse(Files.exists(Path.of(a + ".part")));
+        assertFalse(Files.exists(Path.of(b + ".part")));
+    }
+}
