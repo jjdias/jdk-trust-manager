@@ -64,6 +64,7 @@ Get-FileHash .\JdkTrustManager-*-windows-x64.zip -Algorithm SHA256
 - A profile that uses a version that isn't installed lists it and offers to install it first. Nothing changes on `PATH` if an install fails.
 - The tab shows which profile matches your current setup. A one-off switch on another tab means none does.
 - The top bar has a profile menu button next to **Options**, on every tab. It shows the profile that matches your current setup, or `custom` when none does, and `unavailable` (disabled) when `profiles.json` can't be read. A status line beside it reports progress. Picking a profile lists the same changes as the Profiles tab and always asks for confirmation first. Missing versions are offered for install first. Cancelling, or picking the active profile, changes nothing.
+- **Apply to IntelliJ project…** registers the profile's JDK in IntelliJ IDEA and points the project's JDK, Maven and Gradle settings at the profile. IntelliJ must be closed. Ant isn't configured. Each changed file is backed up as `.jkm-backup`.
 
 ## Layout
 
