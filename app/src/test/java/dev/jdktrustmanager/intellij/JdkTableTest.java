@@ -194,6 +194,17 @@ class JdkTableTest {
     }
 
     @Test
+    void userHomeMacroMatchesExpandedPath() throws IOException {
+        JdkRoots.JdkInfo underHome = new JdkRoots.JdkInfo("temurin-17",
+                Path.of(System.getProperty("user.home"), "jdks", "temurin-17"), 17, "java version \"17.0.13\"",
+                List.of("jrt://x!/java.base"), List.of());
+        String in = withJdk("temurin-17", "$USER_HOME$/jdks/temurin-17", "");
+        Document d = Xml.parse(JdkTable.update(in, underHome));
+        assertEquals(1, jdks(d).size());
+        assertEquals(List.of("jrt://x!/java.base"), urls(named(d, "temurin-17"), "classPath"));
+    }
+
+    @Test
     void sameHomeKeyIgnoresCaseSlashesAndTrailingSlash() {
         assertEquals(JdkTable.sameHomeKey("C:\\Java\\temurin-17\\"), JdkTable.sameHomeKey("c:/java/temurin-17"));
     }

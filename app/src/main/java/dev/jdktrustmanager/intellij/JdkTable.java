@@ -38,7 +38,7 @@ public final class JdkTable {
         if (existing == null) {
             comp.appendChild(entry);
         } else {
-            String otherHome = valueOf(existing, "homePath");
+            String otherHome = expandUserHome(valueOf(existing, "homePath"));
             if (otherHome == null || !sameHomeKey(otherHome).equals(sameHomeKey(homeValue))) {
                 throw new SdkNameTakenException("IntelliJ already has a JDK called " + jdk.name()
                         + " that points to " + (otherHome == null ? "" : otherHome.replace('/', '\\'))
@@ -51,11 +51,19 @@ public final class JdkTable {
 
     /** The "same home" key: slashes forward, one trailing slash removed, lower case. */
     public static String sameHomeKey(String path) {
-        String p = path.replace('\\', '/');
+        String p = expandUserHome(path).replace('\\', '/');
         if (p.endsWith("/")) {
             p = p.substring(0, p.length() - 1);
         }
         return p.toLowerCase(java.util.Locale.ROOT);
+    }
+
+    /** IntelliJ saves paths under the user profile as $USER_HOME$/...; expand that macro. */
+    private static String expandUserHome(String path) {
+        if (path != null && path.startsWith("$USER_HOME$")) {
+            return System.getProperty("user.home") + path.substring("$USER_HOME$".length());
+        }
+        return path;
     }
 
     /** The value attribute of the first child with this tag, or null. */
