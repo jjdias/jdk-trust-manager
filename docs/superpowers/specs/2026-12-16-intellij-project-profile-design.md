@@ -145,7 +145,7 @@ For every `GradleProjectSettings` under `linkedExternalProjectsSettings` (all of
 ### Writing safely
 
 - All checks and all new file contents are worked out first; nothing is written until everything succeeds (a name clash in the second IntelliJ version means no file is touched).
-- Before a file is changed, it's copied to `<file>.jkm-backup` (overwriting any older backup from the app).
+- Before a file is changed, it's copied to `<file>.jkm-backup.new`. When every file is written, that copy replaces any older `<file>.jkm-backup`; when the apply fails, the files are restored from it and the older backup stays.
 - Each file is written to `<file>.part` and moved into place, like the profile scripts.
 - If a write fails part way, the files already written are put back from their backups, and the error is shown.
 - The running-IntelliJ check is done again right before writing.
@@ -170,7 +170,7 @@ For every `GradleProjectSettings` under `linkedExternalProjectsSettings` (all of
 - **Maven is written in both the old and the new spelling**, so there's no minimum IntelliJ version.
 - **If a write fails part way, the earlier files are restored** from their backups.
 - **Any running IntelliJ IDEA blocks the apply**, not only the one using a given config folder.
-- **One backup per file** (`.jkm-backup`), overwritten on the next apply.
+- **One backup per file** (`.jkm-backup`), overwritten on the next successful apply.
 
 ## Left to the builder
 

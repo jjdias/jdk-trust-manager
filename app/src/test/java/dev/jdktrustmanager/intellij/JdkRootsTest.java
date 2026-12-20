@@ -74,4 +74,20 @@ class JdkRootsTest {
                 "jar://" + u + "/jre/lib/ext/dnsns.jar!/"), info.classRoots());
         assertEquals(List.of("jar://" + u + "/src.zip!/"), info.sourceRoots());
     }
+
+
+    @Test
+    void missingJavaVersionFallsBackToMajor() throws IOException {
+        Path home = temp.resolve("temurin-17");
+        file(home.resolve("release"), "MODULES=\"java.base\"\n");
+        assertEquals("java version \"17\"", JdkRoots.read(home, 17).version());
+    }
+
+    @Test
+    void extraWhitespaceInModulesIsIgnored() throws IOException {
+        Path home = temp.resolve("temurin-17");
+        file(home.resolve("release"), "JAVA_VERSION=\"17\"\nMODULES=\"  java.base \t  java.logging  \"\n");
+        assertEquals(List.of("jrt://" + u(home) + "!/java.base", "jrt://" + u(home) + "!/java.logging"),
+                JdkRoots.read(home, 17).classRoots());
+    }
 }

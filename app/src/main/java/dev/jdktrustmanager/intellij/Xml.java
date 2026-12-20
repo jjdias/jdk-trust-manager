@@ -36,10 +36,15 @@ final class Xml {
             f.setXIncludeAware(false);
             f.setExpandEntityReferences(false);
             DocumentBuilder b = f.newDocumentBuilder();
-            b.setErrorHandler(null);
+            b.setErrorHandler(new org.xml.sax.helpers.DefaultHandler() {
+                @Override
+                public void fatalError(org.xml.sax.SAXParseException e) throws SAXException {
+                    throw e;
+                }
+            });
             return b.parse(new InputSource(new StringReader(s)));
         } catch (ParserConfigurationException | SAXException e) {
-            throw new IOException("Can't read the XML: " + e.getMessage(), e);
+            throw new IOException("Not valid XML: " + e.getMessage(), e);
         }
     }
 
@@ -59,11 +64,16 @@ final class Xml {
         }
     }
 
+    /** Removes indentation: blank text next to child elements. Text in a leaf element is kept. */
     private static void stripBlankText(Node n) {
+        boolean hasElements = false;
+        for (Node c = n.getFirstChild(); c != null; c = c.getNextSibling()) {
+            hasElements |= c.getNodeType() == Node.ELEMENT_NODE;
+        }
         Node c = n.getFirstChild();
         while (c != null) {
             Node next = c.getNextSibling();
-            if (c.getNodeType() == Node.TEXT_NODE && c.getNodeValue().isBlank()) {
+            if (hasElements && c.getNodeType() == Node.TEXT_NODE && c.getNodeValue().isBlank()) {
                 n.removeChild(c);
             } else {
                 stripBlankText(c);

@@ -2,6 +2,7 @@ package dev.jdktrustmanager.intellij;
 
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
@@ -31,11 +32,18 @@ public final class IdeaConfigs {
 
     /** True when a process named idea64.exe or idea.exe is running. */
     public static boolean running() {
-        return ProcessHandle.allProcesses().anyMatch(p -> p.info().command()
-                .map(c -> {
-                    Path name = Path.of(c).getFileName();
-                    String n = name == null ? "" : name.toString().toLowerCase(Locale.ROOT);
-                    return n.equals("idea64.exe") || n.equals("idea.exe");
-                }).orElse(false));
+        return ProcessHandle.allProcesses().anyMatch(p -> p.info().command().map(IdeaConfigs::isIdea).orElse(false));
+    }
+
+    /** True when this command line's program is idea64.exe or idea.exe. */
+    static boolean isIdea(String command) {
+        Path name;
+        try {
+            name = Path.of(command).getFileName();
+        } catch (InvalidPathException e) {
+            return false;
+        }
+        String n = name == null ? "" : name.toString().toLowerCase(Locale.ROOT);
+        return n.equals("idea64.exe") || n.equals("idea.exe");
     }
 }

@@ -1,6 +1,7 @@
 package dev.jdktrustmanager.intellij;
 
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.List;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
@@ -27,23 +28,29 @@ public final class JdkTable {
         String homeValue = jdk.home().toString().replace('\\', '/');
         Element entry = build(doc, jdk, homeValue);
 
-        Element existing = null;
+        List<Element> sameName = new ArrayList<>();
         for (Node n = comp.getFirstChild(); n != null; n = n.getNextSibling()) {
             if (n instanceof Element e && e.getTagName().equals("jdk")
                     && jdk.name().equals(valueOf(e, "name"))) {
-                existing = e;
-                break;
+                sameName.add(e);
             }
         }
-        if (existing == null) {
+        for (Element e : sameName) {
+            String otherHome = expandUserHome(valueOf(e, "homePath"));
+            if (otherHome == null || otherHome.isBlank()) {
+                throw new SdkNameTakenException(jdk.name(), null, null);
+            }
+            if (!sameHomeKey(otherHome).equals(sameHomeKey(homeValue))) {
+                throw new SdkNameTakenException(jdk.name(), otherHome.replace('/', '\\'), null);
+            }
+        }
+        if (sameName.isEmpty()) {
             comp.appendChild(entry);
         } else {
-            String otherHome = expandUserHome(valueOf(existing, "homePath"));
-            if (otherHome == null || !sameHomeKey(otherHome).equals(sameHomeKey(homeValue))) {
-                throw new SdkNameTakenException(jdk.name(),
-                        otherHome == null ? "" : otherHome.replace('/', '\\'), null);
+            comp.replaceChild(entry, sameName.get(0));
+            for (Element duplicate : sameName.subList(1, sameName.size())) {
+                comp.removeChild(duplicate);
             }
-            comp.replaceChild(entry, existing);
         }
         return Xml.write(doc);
     }
@@ -60,7 +67,8 @@ public final class JdkTable {
     /** IntelliJ saves paths under the user profile as $USER_HOME$/...; expand that macro. */
     private static String expandUserHome(String path) {
         if (path != null && path.startsWith("$USER_HOME$")) {
-            return System.getProperty("user.home") + path.substring("$USER_HOME$".length());
+            String home = System.getProperty("user.home").replaceAll("[\\\\/]+$", "");
+            return home + path.substring("$USER_HOME$".length());
         }
         return path;
     }

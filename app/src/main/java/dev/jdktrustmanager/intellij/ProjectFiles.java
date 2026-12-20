@@ -2,6 +2,8 @@ package dev.jdktrustmanager.intellij;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
@@ -51,13 +53,22 @@ public final class ProjectFiles {
             return Optional.empty();
         }
         Document doc = open(textOrNull, "gradle.xml");
-        NodeList linked = doc.getElementsByTagName("GradleProjectSettings");
-        if (linked.getLength() == 0) {
+        List<Element> linked = new ArrayList<>();
+        for (Element c : children(doc.getDocumentElement(), "component")) {
+            if (!"GradleSettings".equals(c.getAttribute("name"))) {
+                continue;
+            }
+            for (Element o : children(c, "option")) {
+                if ("linkedExternalProjectsSettings".equals(o.getAttribute("name"))) {
+                    linked.addAll(children(o, "GradleProjectSettings"));
+                }
+            }
+        }
+        if (linked.isEmpty()) {
             return Optional.empty();
         }
         String home = slashes(gradleHome);
-        for (int i = 0; i < linked.getLength(); i++) {
-            Element p = (Element) linked.item(i);
+        for (Element p : linked) {
             set(p, "distributionType", "LOCAL");
             set(p, "gradleHome", home);
             set(p, "gradleJvm", sdkName);
@@ -84,8 +95,25 @@ public final class ProjectFiles {
         return false;
     }
 
+    /** Sets one option's value and removes any later option with the same name. */
     private static void set(Element parent, String name, String value) {
-        Xml.option(parent, name).setAttribute("value", value);
+        Element first = Xml.option(parent, name);
+        first.setAttribute("value", value);
+        for (Element o : children(parent, "option")) {
+            if (o != first && name.equals(o.getAttribute("name"))) {
+                parent.removeChild(o);
+            }
+        }
+    }
+
+    private static List<Element> children(Element parent, String tag) {
+        List<Element> out = new ArrayList<>();
+        for (org.w3c.dom.Node n = parent.getFirstChild(); n != null; n = n.getNextSibling()) {
+            if (n instanceof Element e && e.getTagName().equals(tag)) {
+                out.add(e);
+            }
+        }
+        return out;
     }
 
     private static String slashes(Path p) {

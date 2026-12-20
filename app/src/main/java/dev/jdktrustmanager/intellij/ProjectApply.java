@@ -90,7 +90,7 @@ public final class ProjectApply {
                         t -> ProjectFiles.gradle(t, gradle.folder(), sdk));
                 if (text.isPresent()) {
                     files.put(gradleXml, text.get());
-                    summary.add("Gradle: " + gradle.folder() + ", JVM " + sdk);
+                    summary.add("Gradle: " + gradle.folder() + " instead of the wrapper, JVM " + sdk);
                 } else {
                     summary.add("Gradle: skipped, the project isn't linked to Gradle in IntelliJ");
                 }
@@ -122,21 +122,25 @@ public final class ProjectApply {
         }
         for (Path file : plan.files().keySet()) {
             Optional<String> was = plan.originals().get(file);
-            if (was == null || !was.equals(Optional.ofNullable(read(file)))) {
+            String now;
+            try {
+                now = read(file);
+            } catch (IOException e) {
+                throw new IOException("Can't read " + file + ": " + e.getMessage(), e);
+            }
+            if (was == null || !was.equals(Optional.ofNullable(now))) {
                 throw new IOException(file + " changed after the check. Apply again.");
             }
         }
         Map<Path, Boolean> restorable = new LinkedHashMap<>();
+        List<Path> createdFolders = new ArrayList<>();
         try {
             for (Map.Entry<Path, String> entry : plan.files().entrySet()) {
                 Path file = entry.getKey();
                 boolean exists = Files.exists(file);
-                Path parent = file.getParent();
-                if (parent != null) {
-                    Files.createDirectories(parent);
-                }
+                createFolders(file.getParent(), createdFolders);
                 if (exists) {
-                    Files.copy(file, backup(file), StandardCopyOption.REPLACE_EXISTING);
+                    Files.copy(file, newBackup(file), StandardCopyOption.REPLACE_EXISTING);
                     restorable.put(file, true);
                 } else {
                     restorable.put(file, false);
@@ -149,13 +153,35 @@ public final class ProjectApply {
                     Files.move(part, file, StandardCopyOption.REPLACE_EXISTING);
                 }
             }
+            for (Map.Entry<Path, Boolean> entry : restorable.entrySet()) {
+                if (entry.getValue()) {
+                    Path file = entry.getKey();
+                    Files.move(newBackup(file), backup(file), StandardCopyOption.REPLACE_EXISTING);
+                }
+            }
         } catch (IOException | RuntimeException failure) {
-            rollback(plan, restorable, failure);
+            rollback(plan, restorable, createdFolders, failure);
             throw failure;
         }
     }
 
-    private static void rollback(ApplyPlan plan, Map<Path, Boolean> restorable, Exception failure) {
+    /** Creates {@code folder} and its missing parents, recording each one created, outermost first. */
+    private static void createFolders(Path folder, List<Path> created) throws IOException {
+        if (folder == null || Files.isDirectory(folder)) {
+            return;
+        }
+        List<Path> missing = new ArrayList<>();
+        for (Path p = folder; p != null && !Files.exists(p); p = p.getParent()) {
+            missing.add(0, p);
+        }
+        for (Path p : missing) {
+            Files.createDirectory(p);
+            created.add(p);
+        }
+    }
+
+    private static void rollback(ApplyPlan plan, Map<Path, Boolean> restorable, List<Path> createdFolders,
+            Exception failure) {
         for (Path file : plan.files().keySet()) {
             Boolean had = restorable.get(file);
             try {
@@ -164,9 +190,12 @@ public final class ProjectApply {
                 }
                 Files.deleteIfExists(part(file));
                 if (had) {
-                    Path backup = backup(file);
-                    if (Files.exists(backup)) {
-                        Files.copy(backup, file, StandardCopyOption.REPLACE_EXISTING);
+                    Path saved = newBackup(file);
+                    if (Files.exists(saved)) {
+                        Files.copy(saved, file, StandardCopyOption.REPLACE_EXISTING);
+                        Files.delete(saved);
+                    } else if (Files.isRegularFile(backup(file))) {
+                        Files.copy(backup(file), file, StandardCopyOption.REPLACE_EXISTING);
                     }
                 } else {
                     Files.deleteIfExists(file);
@@ -175,10 +204,22 @@ public final class ProjectApply {
                 failure.addSuppressed(e);
             }
         }
+        for (int i = createdFolders.size() - 1; i >= 0; i--) {
+            try {
+                Files.deleteIfExists(createdFolders.get(i));
+            } catch (IOException | RuntimeException e) {
+                failure.addSuppressed(e);
+            }
+        }
     }
 
     private static Path backup(Path file) {
         return file.resolveSibling(file.getFileName() + ".jkm-backup");
+    }
+
+    /** This apply's copy of the file, which becomes the backup only when every file was written. */
+    private static Path newBackup(Path file) {
+        return file.resolveSibling(file.getFileName() + ".jkm-backup.new");
     }
 
     private static Path part(Path file) {

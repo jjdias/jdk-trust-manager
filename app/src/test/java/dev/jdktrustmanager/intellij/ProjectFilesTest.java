@@ -174,4 +174,23 @@ class ProjectFilesTest {
         String g = ProjectFiles.gradle(in, GRADLE, "temurin-21").orElseThrow();
         assertEquals(g, ProjectFiles.gradle(g, GRADLE, "temurin-21").orElseThrow());
     }
+
+
+    @Test
+    void gradleSettingsOutsideLinkedProjectsAreIgnored() throws IOException {
+        String text = "<project version=\"4\"><component name=\"Other\"><GradleProjectSettings>"
+                + "<option name=\"gradleJvm\" value=\"keep\"/></GradleProjectSettings></component></project>";
+        assertEquals(Optional.empty(), ProjectFiles.gradle(text, GRADLE, "temurin-17"));
+    }
+
+    @Test
+    void duplicateOptionsAreCollapsed() throws IOException {
+        String text = "<project version=\"4\"><component name=\"MavenImportPreferences\">"
+                + "<option name=\"generalSettings\"><MavenGeneralSettings>"
+                + "<option name=\"customMavenHome\" value=\"A\"/><option name=\"customMavenHome\" value=\"B\"/>"
+                + "</MavenGeneralSettings></option></component></project>";
+        Document d = Xml.parse(ProjectFiles.workspace(text, MAVEN, "temurin-17"));
+        long n = all(d, "option").stream().filter(o -> o.getAttribute("name").equals("customMavenHome")).count();
+        assertEquals(1, n);
+    }
 }

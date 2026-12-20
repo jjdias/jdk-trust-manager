@@ -21,10 +21,10 @@ import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
 import javafx.scene.control.TextArea;
-import javafx.stage.DirectoryChooser;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
+import javafx.stage.DirectoryChooser;
 
 /** List, create, edit, delete, and activate profiles. Every write goes through the work queue and UserPathWriter. */
 public final class ProfilesPane extends BorderPane {
@@ -247,10 +247,15 @@ public final class ProfilesPane extends BorderPane {
                 ProjectApply.ApplyPlan plan = ProjectApply.plan(resolve(profile), project, IdeaConfigs.find(base),
                         IdeaConfigs::running);
                 Platform.runLater(() -> {
-                    if (ConfirmDialog.confirm(this, Confirmations.applyToIntellij(profile.name(), projectName, plan.summary()))) {
-                        writeIntellij(profile, projectName, plan);
-                    } else {
-                        endApply("");
+                    try {
+                        if (ConfirmDialog.confirm(this,
+                                Confirmations.applyToIntellij(profile.name(), projectName, plan.summary()))) {
+                            writeIntellij(profile, projectName, plan);
+                        } else {
+                            endApply("");
+                        }
+                    } catch (RuntimeException ex) {
+                        endApply(message(ex));
                     }
                 });
             } catch (IOException | RuntimeException ex) {

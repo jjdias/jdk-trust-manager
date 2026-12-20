@@ -29,4 +29,16 @@ class IdeaConfigsTest {
         assertEquals(List.of(), IdeaConfigs.find(null));
         assertEquals(List.of(), IdeaConfigs.find(tmp.resolve("nope")));
     }
+
+
+    @Test
+    void ideaCommandIsRecognised() {
+        org.junit.jupiter.api.Assertions.assertTrue(IdeaConfigs.isIdea("C:\\Program Files\\JetBrains\\bin\\IDEA64.EXE"));
+        org.junit.jupiter.api.Assertions.assertFalse(IdeaConfigs.isIdea("C:\\x\\rubymine64.exe"));
+    }
+
+    @Test
+    void invalidCommandPathIsNotIdea() {
+        org.junit.jupiter.api.Assertions.assertFalse(IdeaConfigs.isIdea("C:\\bad|<name>\\idea64.exe\u0000"));
+    }
 }

@@ -172,4 +172,11 @@ class ConfirmationsTest {
         assertTrue(prompt.message().contains("deleted"));
         assertTrue(prompt.message().contains("nothing will be downloaded"));
     }
+
+    @Test
+    void applyToIntellijWithoutLinesSkipsTheList() {
+        assertEquals("Apply Main to app?"
+                + "\n\nKeep IntelliJ IDEA closed until this finishes. Each changed file is backed up as <file>.jkm-backup first.",
+                Confirmations.applyToIntellij("Main", "app", java.util.List.of()).message());
+    }
 }

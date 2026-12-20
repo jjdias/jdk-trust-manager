@@ -181,7 +181,7 @@ public final class Confirmations {
             lines.append("• ").append(line);
         }
         return new Prompt("Apply to IntelliJ project",
-                "Apply " + profileName + " to " + projectName + "?\n\n" + lines
+                "Apply " + profileName + " to " + projectName + "?" + (lines.isEmpty() ? "" : "\n\n" + lines)
                         + "\n\nKeep IntelliJ IDEA closed until this finishes. Each changed file is backed up as <file>.jkm-backup first.",
                 "Apply");
     }

@@ -97,7 +97,7 @@ class ProjectApplyTest {
     void linkedGradleIsWritten() throws IOException {
         file(idea.resolve("gradle.xml"), LINKED);
         ApplyPlan plan = plan(resolved("3.9.9", "8.10"));
-        assertTrue(plan.summary().contains("Gradle: " + gradleHome + ", JVM temurin-17"));
+        assertTrue(plan.summary().contains("Gradle: " + gradleHome + " instead of the wrapper, JVM temurin-17"));
         assertEquals(idea.resolve("gradle.xml"), List.copyOf(plan.files().keySet()).get(4));
     }
 
@@ -239,5 +239,88 @@ class ProjectApplyTest {
                 () -> ProjectApply.write(new ApplyPlan(List.of(), files, Map.of(a, Optional.of("A1"))), () -> false));
         assertFalse(ex.getMessage().contains("changed after the check"), ex.getMessage());
         assertEquals("A1", Files.readString(a));
+    }
+
+
+    @Test
+    void gradleNotInstalledIsSkipped() throws IOException {
+        ApplyPlan plan = plan(resolved(null, "7.6"));
+        assertTrue(plan.summary().contains("Gradle 7.6: skipped, not installed"), plan.summary().toString());
+    }
+
+    @Test
+    void rollbackRemovesFoldersItCreated() throws IOException {
+        Path a = tmp.resolve("out/a.xml");
+        Path e = tmp.resolve("fresh/deep/e.xml");
+        Path blocker = tmp.resolve("blocker");
+        Path c = blocker.resolve("c.xml");
+        file(a, "A0");
+        Files.writeString(blocker, "i am a file");
+        Map<Path, String> files = new LinkedHashMap<>();
+        files.put(a, "A1");
+        files.put(e, "E1");
+        files.put(c, "C1");
+        Map<Path, Optional<String>> originals = new LinkedHashMap<>();
+        originals.put(a, Optional.of("A0"));
+        originals.put(e, Optional.empty());
+        originals.put(c, Optional.empty());
+        assertThrows(IOException.class,
+                () -> ProjectApply.write(new ApplyPlan(List.of(), files, originals), () -> false));
+        assertFalse(Files.exists(tmp.resolve("fresh")));
+        assertTrue(Files.exists(tmp.resolve("out")));
+    }
+
+    @Test
+    void failedApplyKeepsEarlierBackup() throws IOException {
+        Path a = tmp.resolve("out/a.xml");
+        Path c = tmp.resolve("blocker").resolve("c.xml");
+        file(a, "A1");
+        file(Path.of(a + ".jkm-backup"), "A0");
+        Files.writeString(tmp.resolve("blocker"), "i am a file");
+        Map<Path, String> files = new LinkedHashMap<>();
+        files.put(a, "A2");
+        files.put(c, "C1");
+        Map<Path, Optional<String>> originals = new LinkedHashMap<>();
+        originals.put(a, Optional.of("A1"));
+        originals.put(c, Optional.empty());
+        assertThrows(IOException.class,
+                () -> ProjectApply.write(new ApplyPlan(List.of(), files, originals), () -> false));
+        assertEquals("A1", Files.readString(a));
+        assertEquals("A0", Files.readString(Path.of(a + ".jkm-backup")));
+        try (Stream<Path> walk = Files.walk(tmp)) {
+            assertTrue(walk.noneMatch(p -> p.toString().endsWith(".jkm-backup.new")));
+        }
+    }
+
+    @Test
+    void successfulApplyReplacesBackup() throws IOException {
+        Path a = tmp.resolve("out/a.xml");
+        file(a, "A1");
+        file(Path.of(a + ".jkm-backup"), "A0");
+        Map<Path, String> files = new LinkedHashMap<>();
+        files.put(a, "A2");
+        ProjectApply.write(new ApplyPlan(List.of(), files, Map.of(a, Optional.of("A1"))), () -> false);
+        assertEquals("A2", Files.readString(a));
+        assertEquals("A1", Files.readString(Path.of(a + ".jkm-backup")));
+        assertFalse(Files.exists(Path.of(a + ".jkm-backup.new")));
+    }
+
+    @Test
+    void unreadableFileAtWriteIsNamed() throws IOException {
+        Path a = tmp.resolve("out/a.xml");
+        Files.createDirectories(a);
+        Map<Path, String> files = new LinkedHashMap<>();
+        files.put(a, "A1");
+        IOException ex = assertThrows(IOException.class,
+                () -> ProjectApply.write(new ApplyPlan(List.of(), files, Map.of(a, Optional.of("A0"))), () -> false));
+        assertTrue(ex.getMessage().startsWith("Can't read " + a + ": "), ex.getMessage());
+    }
+
+    @Test
+    void parseErrorIsNotRepeated() throws IOException {
+        file(idea.resolve("misc.xml"), "<project>");
+        IOException ex = assertThrows(IOException.class, () -> plan(resolved(null, null)));
+        assertTrue(ex.getMessage().startsWith("Can't read " + idea.resolve("misc.xml") + ": Not valid XML: "),
+                ex.getMessage());
     }
 }

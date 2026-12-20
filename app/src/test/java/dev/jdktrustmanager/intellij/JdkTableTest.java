@@ -208,4 +208,47 @@ class JdkTableTest {
     void sameHomeKeyIgnoresCaseSlashesAndTrailingSlash() {
         assertEquals(JdkTable.sameHomeKey("C:\\Java\\temurin-17\\"), JdkTable.sameHomeKey("c:/java/temurin-17"));
     }
+
+
+    private static String twoEntries(String firstHome, String secondHome) {
+        String one = "<jdk version=\"2\"><name value=\"temurin-17\"/><type value=\"JavaSDK\"/><homePath value=\"%s\"/></jdk>";
+        return "<application><component name=\"ProjectJdkTable\">" + one.formatted(firstHome)
+                + one.formatted(secondHome) + "</component></application>";
+    }
+
+    @Test
+    void laterSameNameEntryElsewhereIsAClash() {
+        assertThrows(SdkNameTakenException.class,
+                () -> JdkTable.update(twoEntries("C:/Java/temurin-17", "D:/other/17"), JDK));
+    }
+
+    @Test
+    void duplicateSameHomeEntriesCollapseToOne() throws IOException {
+        Document d = Xml.parse(JdkTable.update(twoEntries("C:/Java/temurin-17", "C:/Java/temurin-17/"), JDK));
+        assertEquals(1, jdks(d).size());
+    }
+
+    @Test
+    void clashWithoutHomePathSaysSo() {
+        String text = "<application><component name=\"ProjectJdkTable\"><jdk version=\"2\">"
+                + "<name value=\"temurin-17\"/></jdk></component></application>";
+        SdkNameTakenException e = assertThrows(SdkNameTakenException.class, () -> JdkTable.update(text, JDK));
+        assertEquals("IntelliJ already has a JDK called temurin-17 with no folder set."
+                + " Rename it in IntelliJ, then apply again.", e.getMessage());
+        assertEquals("IntelliJ already has a JDK called temurin-17 with no folder set in IdeaIC2025.2."
+                + " Rename it in IntelliJ, then apply again.", e.in("IdeaIC2025.2").getMessage());
+    }
+
+    @Test
+    void userHomeWithTrailingSlashStillMatches() throws IOException {
+        String old = System.getProperty("user.home");
+        System.setProperty("user.home", "C:\\Users\\dev\\");
+        try {
+            JdkRoots.JdkInfo jdk = new JdkRoots.JdkInfo("temurin-17", Path.of("C:\\Users\\dev\\jdks\\temurin-17"), 17,
+                    "java version \"17\"", List.of(), List.of());
+            assertNotNull(JdkTable.update(withJdk("temurin-17", "$USER_HOME$/jdks/temurin-17", ""), jdk));
+        } finally {
+            System.setProperty("user.home", old);
+        }
+    }
 }
