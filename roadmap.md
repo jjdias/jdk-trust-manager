@@ -300,6 +300,8 @@ Built: a **Profiles** tab (list, create, Save current setup, edit, delete, activ
 
 The profile menu button in the top bar, next to Options, is built. It shows the active profile ("custom" when none matches, "unavailable" and disabled when profiles.json can't be read), and every switch from it asks for confirmation first. Stage 2 is complete.
 
+Applying a profile to an IntelliJ project is built: **Apply to IntelliJ project…** on the Profiles tab registers the profile's JDK in IntelliJ IDEA and points the project's JDK, Maven and Gradle settings at the profile.
+
 ### Stage 3: Profile terminals
 
 Open a terminal already set to a profile without changing the user environment, so two contexts can run side by side. How it looks and which terminals it supports is decided when this stage starts.

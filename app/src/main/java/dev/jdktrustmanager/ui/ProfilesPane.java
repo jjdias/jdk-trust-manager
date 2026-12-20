@@ -1,11 +1,15 @@
 package dev.jdktrustmanager.ui;
 
+import dev.jdktrustmanager.intellij.IdeaConfigs;
+import dev.jdktrustmanager.intellij.ProjectApply;
 import dev.jdktrustmanager.model.Profile;
 import dev.jdktrustmanager.model.Tool;
 import dev.jdktrustmanager.profiles.CurrentSetup;
 import dev.jdktrustmanager.profiles.ProfileResolver;
 import dev.jdktrustmanager.profiles.ProfileStore;
+import java.io.File;
 import java.io.IOException;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.ExecutorService;
@@ -17,6 +21,7 @@ import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
 import javafx.scene.control.TextArea;
+import javafx.stage.DirectoryChooser;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
@@ -36,6 +41,9 @@ public final class ProfilesPane extends BorderPane {
     private final Button edit = new Button("Edit");
     private final Button delete = new Button("Delete");
     private final Button activate = new Button("Activate");
+    private final Button applyToIntellij = new Button("Apply to IntelliJ project…");
+    /** True from an Apply click until that flow ends, so two applies can't overlap. FX thread only. */
+    private boolean applying;
     private ProfileState snapshot = ProfileState.empty();
     private final ExecutorService worker = Executors.newSingleThreadExecutor(runnable -> {
         Thread thread = new Thread(runnable, "jkm-profiles");
@@ -70,7 +78,8 @@ public final class ProfilesPane extends BorderPane {
         edit.setOnAction(event -> selected().ifPresent(profile -> openForm(profile, profile.name(), List.of())));
         delete.setOnAction(event -> selected().ifPresent(this::deleteProfile));
         activate.setOnAction(event -> selected().ifPresent(this::activate));
-        HBox actions = new HBox(Spacing.GAP, create, saveCurrent, edit, delete, activate, refresh, status);
+        applyToIntellij.setOnAction(event -> selected().ifPresent(this::applyToIntellij));
+        HBox actions = new HBox(Spacing.GAP, create, saveCurrent, edit, delete, activate, applyToIntellij, refresh, status);
         actions.setAlignment(Pos.CENTER_LEFT);
         setTop(new VBox(Spacing.GAP, actions, activeLine));
         setCenter(list);
@@ -127,6 +136,7 @@ public final class ProfilesPane extends BorderPane {
         edit.setDisable(broken || none);
         delete.setDisable(broken || none);
         activate.setDisable(broken || none);
+        applyToIntellij.setDisable(applying || broken || none);
     }
 
     private void showDetails(Profile profile) {
@@ -211,5 +221,68 @@ public final class ProfilesPane extends BorderPane {
 
     private void activate(Profile profile) {
         activator.activate(this, profile, snapshot.userPath(), status::setText);
+    }
+
+    private void applyToIntellij(Profile profile) {
+        applying = true;
+        enableButtons();
+        DirectoryChooser chooser = new DirectoryChooser();
+        chooser.setTitle("Choose the IntelliJ project folder");
+        File home = new File(System.getProperty("user.home"));
+        if (home.isDirectory()) {
+            chooser.setInitialDirectory(home);
+        }
+        File chosen = chooser.showDialog(getScene() == null ? null : getScene().getWindow());
+        if (chosen == null) {
+            endApply(null);
+            return;
+        }
+        Path project = chosen.toPath();
+        String projectName = project.getFileName() == null ? project.toString() : project.getFileName().toString();
+        status.setText("Checking…");
+        worker.execute(() -> {
+            try {
+                String appData = System.getenv("APPDATA");
+                Path base = appData == null ? null : Path.of(appData, "JetBrains");
+                ProjectApply.ApplyPlan plan = ProjectApply.plan(resolve(profile), project, IdeaConfigs.find(base),
+                        IdeaConfigs::running);
+                Platform.runLater(() -> {
+                    if (ConfirmDialog.confirm(this, Confirmations.applyToIntellij(profile.name(), projectName, plan.summary()))) {
+                        writeIntellij(profile, projectName, plan);
+                    } else {
+                        endApply("");
+                    }
+                });
+            } catch (IOException | RuntimeException ex) {
+                Platform.runLater(() -> endApply(message(ex)));
+            }
+        });
+    }
+
+    private void writeIntellij(Profile profile, String projectName, ProjectApply.ApplyPlan plan) {
+        worker.execute(() -> {
+            String text;
+            try {
+                ProjectApply.write(plan, IdeaConfigs::running);
+                text = "Applied " + profile.name() + " to " + projectName + ". Open it in IntelliJ.";
+            } catch (IOException | RuntimeException ex) {
+                text = message(ex);
+            }
+            String done = text;
+            Platform.runLater(() -> endApply(done));
+        });
+    }
+
+    /** Ends an apply flow on the FX thread: shows {@code text} unless null, then re-enables the button. */
+    private void endApply(String text) {
+        if (text != null) {
+            status.setText(text);
+        }
+        applying = false;
+        enableButtons();
+    }
+
+    private static String message(Exception ex) {
+        return ex.getMessage() == null ? ex.toString() : ex.getMessage();
     }
 }
