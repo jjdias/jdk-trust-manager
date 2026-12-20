@@ -132,6 +132,15 @@ public final class ProjectApply {
                 throw new IOException(file + " changed after the check. Apply again.");
             }
         }
+        for (Path file : plan.files().keySet()) {
+            if (Files.exists(newBackup(file))) {
+                throw new IOException(newBackup(file) + " is left from an apply that didn't finish and may hold"
+                        + " your earlier file. Move it away, then apply again.");
+            }
+            if (Files.isDirectory(backup(file))) {
+                throw new IOException(backup(file) + " is a folder. Move it away, then apply again.");
+            }
+        }
         Map<Path, Boolean> restorable = new LinkedHashMap<>();
         List<Path> createdFolders = new ArrayList<>();
         try {

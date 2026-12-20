@@ -323,4 +323,41 @@ class ProjectApplyTest {
         assertTrue(ex.getMessage().startsWith("Can't read " + idea.resolve("misc.xml") + ": Not valid XML: "),
                 ex.getMessage());
     }
+
+    @Test
+    void backupFolderStopsBeforeAnyWrite() throws IOException {
+        Path a = tmp.resolve("out/a.xml");
+        Path b = tmp.resolve("out/b.xml");
+        file(a, "A1");
+        file(Path.of(a + ".jkm-backup"), "A0");
+        file(b, "B1");
+        file(Path.of(b + ".jkm-backup").resolve("keep.txt"), "x");
+        Map<Path, String> files = new LinkedHashMap<>();
+        files.put(a, "A2");
+        files.put(b, "B2");
+        Map<Path, Optional<String>> originals = new LinkedHashMap<>();
+        originals.put(a, Optional.of("A1"));
+        originals.put(b, Optional.of("B1"));
+        IOException ex = assertThrows(IOException.class,
+                () -> ProjectApply.write(new ApplyPlan(List.of(), files, originals), () -> false));
+        assertEquals(b + ".jkm-backup is a folder. Move it away, then apply again.", ex.getMessage());
+        assertEquals("A1", Files.readString(a));
+        assertEquals("A0", Files.readString(Path.of(a + ".jkm-backup")));
+        assertEquals("B1", Files.readString(b));
+    }
+
+    @Test
+    void leftoverNewBackupStopsBeforeAnyWrite() throws IOException {
+        Path a = tmp.resolve("out/a.xml");
+        file(a, "A1");
+        file(Path.of(a + ".jkm-backup.new"), "A0");
+        Map<Path, String> files = new LinkedHashMap<>();
+        files.put(a, "A2");
+        IOException ex = assertThrows(IOException.class,
+                () -> ProjectApply.write(new ApplyPlan(List.of(), files, Map.of(a, Optional.of("A1"))), () -> false));
+        assertEquals(a + ".jkm-backup.new is left from an apply that didn't finish and may hold your earlier file."
+                + " Move it away, then apply again.", ex.getMessage());
+        assertEquals("A1", Files.readString(a));
+        assertEquals("A0", Files.readString(Path.of(a + ".jkm-backup.new")));
+    }
 }
