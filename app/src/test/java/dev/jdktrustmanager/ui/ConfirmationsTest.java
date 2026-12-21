@@ -116,6 +116,18 @@ class ConfirmationsTest {
     }
 
     @Test
+    void applyToIntellijListsChanges() {
+        Confirmations.Prompt prompt = Confirmations.applyToIntellij("Release 4.2", "legacy-app",
+                java.util.List.of("Register temurin-8 in IntelliJIdea2026.3", "Project JDK: temurin-8 (language level 8)"));
+        assertEquals("Apply to IntelliJ project", prompt.title());
+        assertEquals("Apply", prompt.action());
+        assertEquals("Apply Release 4.2 to legacy-app?\n\n"
+                + "• Register temurin-8 in IntelliJIdea2026.3\n• Project JDK: temurin-8 (language level 8)"
+                + "\n\nKeep IntelliJ IDEA closed until this finishes. Each changed file is backed up as <file>.jkm-backup first.",
+                prompt.message());
+    }
+
+    @Test
     void syncAllMentionsBackups() {
         assertTrue(Confirmations.syncAll().message().contains("backup"));
     }
@@ -159,5 +171,12 @@ class ConfirmationsTest {
         assertTrue(prompt.message().contains("Ivy 2.5.3"));
         assertTrue(prompt.message().contains("deleted"));
         assertTrue(prompt.message().contains("nothing will be downloaded"));
+    }
+
+    @Test
+    void applyToIntellijWithoutLinesSkipsTheList() {
+        assertEquals("Apply Main to app?"
+                + "\n\nKeep IntelliJ IDEA closed until this finishes. Each changed file is backed up as <file>.jkm-backup first.",
+                Confirmations.applyToIntellij("Main", "app", java.util.List.of()).message());
     }
 }

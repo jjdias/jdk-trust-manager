@@ -172,6 +172,20 @@ public final class Confirmations {
                 "Delete");
     }
 
+    public static Prompt applyToIntellij(String profileName, String projectName, java.util.List<String> summary) {
+        StringBuilder lines = new StringBuilder();
+        for (String line : summary) {
+            if (lines.length() > 0) {
+                lines.append('\n');
+            }
+            lines.append("• ").append(line);
+        }
+        return new Prompt("Apply to IntelliJ project",
+                "Apply " + profileName + " to " + projectName + "?" + (lines.isEmpty() ? "" : "\n\n" + lines)
+                        + "\n\nKeep IntelliJ IDEA closed until this finishes. Each changed file is backed up as <file>.jkm-backup first.",
+                "Apply");
+    }
+
     public static Prompt removeUrl(String url) {
         return new Prompt("Remove URL",
                 "Remove " + url + " from the trusted URLs?\n\nCertificates already imported from it stay in each JDK's cacerts. Sync doesn't remove them.",
