@@ -41,6 +41,8 @@ public final class ProfilesPane extends BorderPane {
     private final Button edit = new Button("Edit");
     private final Button delete = new Button("Delete");
     private final Button activate = new Button("Activate");
+    private final Button terminal = new Button("Open terminal");
+    private final ProfileTerminals terminals;
     private final Button applyToIntellij = new Button("Apply to IntelliJ project…");
     /** True from an Apply click until that flow ends, so two applies can't overlap. FX thread only. */
     private boolean applying;
@@ -51,8 +53,9 @@ public final class ProfilesPane extends BorderPane {
         return thread;
     });
 
-    public ProfilesPane(ToolContext context, ProfileStore store, ProfileActivator activator) {
+    ProfilesPane(ToolContext context, ProfileStore store, ProfileActivator activator, ProfileTerminals terminals) {
         this.context = context;
+        this.terminals = terminals;
         this.store = store;
         this.activator = activator;
         status.setWrapText(true);
@@ -78,8 +81,10 @@ public final class ProfilesPane extends BorderPane {
         edit.setOnAction(event -> selected().ifPresent(profile -> openForm(profile, profile.name(), List.of())));
         delete.setOnAction(event -> selected().ifPresent(this::deleteProfile));
         activate.setOnAction(event -> selected().ifPresent(this::activate));
+        terminal.setOnAction(event -> selected().ifPresent(profile ->
+                terminals.open(profile, text -> Platform.runLater(() -> status.setText(text)))));
         applyToIntellij.setOnAction(event -> selected().ifPresent(this::applyToIntellij));
-        HBox actions = new HBox(Spacing.GAP, create, saveCurrent, edit, delete, activate, applyToIntellij, refresh, status);
+        HBox actions = new HBox(Spacing.GAP, create, saveCurrent, edit, delete, activate, terminal, applyToIntellij, refresh, status);
         actions.setAlignment(Pos.CENTER_LEFT);
         setTop(new VBox(Spacing.GAP, actions, activeLine));
         setCenter(list);
@@ -136,6 +141,7 @@ public final class ProfilesPane extends BorderPane {
         edit.setDisable(broken || none);
         delete.setDisable(broken || none);
         activate.setDisable(broken || none);
+        terminal.setDisable(broken || none);
         applyToIntellij.setDisable(applying || broken || none);
     }
 

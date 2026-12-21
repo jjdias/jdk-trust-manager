@@ -304,7 +304,9 @@ Applying a profile to an IntelliJ project is built: **Apply to IntelliJ projectâ
 
 ### Stage 3: Profile terminals
 
-Open a terminal already set to a profile without changing the user environment, so two contexts can run side by side. How it looks and which terminals it supports is decided when this stage starts.
+Open a terminal already set to a profile without changing the user environment, so two contexts can run side by side.
+
+Built: every profile has a `cmd` script in `<root>\profiles` that sets `JAVA_HOME`, the tool variables, and puts the profile's `bin` folders first on `PATH`. **Open terminal** on the Profiles tab and in the top-bar profile menu runs that same script in a new console. The scripts also work on their own: double-clicked, as a Windows Terminal profile, or run inside an open terminal to switch just that window. The app rewrites them when profiles or installs change and never touches files it didn't write. Stage 3 is complete.
 
 ## Application structure
 

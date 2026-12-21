@@ -18,6 +18,7 @@ import dev.jdktrustmanager.persist.JsonStores;
 import dev.jdktrustmanager.profiles.ProfileStore;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.concurrent.Executors;
 import java.util.function.Supplier;
 import javafx.scene.Node;
 import javafx.scene.control.Tab;
@@ -59,8 +60,16 @@ public final class AppTabs extends TabPane {
                 activator.changed();
             }
         });
-        return new AppTabs(java, toolTabs(context), new ProfilesPane(context, profileStore, activator), activity, activator,
-                new ProfileSwitcher(activator, context, profileStore));
+        ProfileTerminals terminals = new ProfileTerminals(context.root(), profileStore, TerminalLauncher.SYSTEM,
+                Executors.newSingleThreadExecutor(runnable -> {
+                    Thread thread = new Thread(runnable, "jkm-profile-terminals");
+                    thread.setDaemon(true);
+                    return thread;
+                }));
+        activator.onChange(terminals::sync);
+        terminals.sync();
+        return new AppTabs(java, toolTabs(context), new ProfilesPane(context, profileStore, activator, terminals), activity, activator,
+                new ProfileSwitcher(activator, context, profileStore, terminals));
     }
 
     /** The top-bar profile drop-down; the app adds it beside Options. */
