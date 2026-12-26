@@ -148,4 +148,12 @@ class ProfileScriptTest {
         assertEquals("_Lpt3", files.get("Lpt3"));
         assertEquals("name", files.get("name. "));
     }
+
+    @Test
+    void reservedNamesWithAnExtension() {
+        Map<String, String> files = ProfileScript.fileNames(named("CON.txt", "nul.1.2", "com1 .x", "LPT²", "conin$", "Console.txt", "COM10"));
+
+        assertEquals(List.of("_CON.txt", "_nul.1.2", "_com1 .x", "_LPT²", "_conin$", "Console.txt", "COM10"),
+                List.copyOf(files.values()));
+    }
 }

@@ -21,7 +21,9 @@ public final class ProfileScript {
     public static final String MARKER = "rem Written by JDK Trust Manager";
 
     private static final String NL = "\r\n";
-    private static final Pattern RESERVED = Pattern.compile("(?i)CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9]");
+    /** Device names, which Windows reserves with any extension too (CON.txt). */
+    private static final Pattern RESERVED = Pattern.compile(
+            "(?i)(CON|PRN|AUX|NUL|CONIN\\$|CONOUT\\$|(COM|LPT)[1-9\u00b9\u00b2\u00b3]) *(\\..*)?");
 
     private ProfileScript() {
     }

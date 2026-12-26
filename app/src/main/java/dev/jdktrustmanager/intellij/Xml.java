@@ -64,16 +64,16 @@ final class Xml {
         }
     }
 
-    /** Removes indentation: blank text next to child elements. Text in a leaf element is kept. */
+    /** Removes indentation: blank text next to child elements or comments. Text in a leaf element is kept. */
     private static void stripBlankText(Node n) {
-        boolean hasElements = false;
+        boolean indented = false;
         for (Node c = n.getFirstChild(); c != null; c = c.getNextSibling()) {
-            hasElements |= c.getNodeType() == Node.ELEMENT_NODE;
+            indented |= c.getNodeType() == Node.ELEMENT_NODE || c.getNodeType() == Node.COMMENT_NODE;
         }
         Node c = n.getFirstChild();
         while (c != null) {
             Node next = c.getNextSibling();
-            if (hasElements && c.getNodeType() == Node.TEXT_NODE && c.getNodeValue().isBlank()) {
+            if (indented && c.getNodeType() == Node.TEXT_NODE && c.getNodeValue().isBlank()) {
                 n.removeChild(c);
             } else {
                 stripBlankText(c);

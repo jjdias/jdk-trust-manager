@@ -171,8 +171,7 @@ class ProjectApplyTest {
         Path table = cfgU.resolve("options/jdk.table.xml");
         file(table, "not xml");
         IOException ex = assertThrows(IOException.class, () -> plan(resolved(null, null)));
-        assertTrue(ex.getMessage().startsWith("Can't read "), ex.getMessage());
-        assertTrue(ex.getMessage().contains(table.toString()), ex.getMessage());
+        assertTrue(ex.getMessage().startsWith("Can't read " + table + ": Not valid XML: "), ex.getMessage());
         assertTrue(ex.getCause() != null);
     }
 
@@ -224,7 +223,7 @@ class ProjectApplyTest {
         originals.put(d, Optional.empty());
         IOException ex = assertThrows(IOException.class,
                 () -> ProjectApply.write(new ApplyPlan(List.of(), files, originals), () -> false));
-        assertFalse(ex.getMessage().contains("changed after the check"), ex.getMessage());
+        assertTrue(ex.getMessage().contains(blocker.toString()), ex.getMessage());
         assertEquals("A0", Files.readString(a));
         assertFalse(Files.exists(b));
         assertFalse(Files.exists(d));
@@ -241,7 +240,7 @@ class ProjectApplyTest {
         files.put(a, "A2");
         IOException ex = assertThrows(IOException.class,
                 () -> ProjectApply.write(new ApplyPlan(List.of(), files, Map.of(a, Optional.of("A1"))), () -> false));
-        assertFalse(ex.getMessage().contains("changed after the check"), ex.getMessage());
+        assertEquals(a + ".jkm-backup is a folder. Move it away, then apply again.", ex.getMessage());
         assertEquals("A1", Files.readString(a));
     }
 
@@ -317,7 +316,7 @@ class ProjectApplyTest {
         files.put(a, "A1");
         IOException ex = assertThrows(IOException.class,
                 () -> ProjectApply.write(new ApplyPlan(List.of(), files, Map.of(a, Optional.of("A0"))), () -> false));
-        assertTrue(ex.getMessage().startsWith("Can't read " + a + ": "), ex.getMessage());
+        assertEquals("Can't read " + a + ": access denied", ex.getMessage());
     }
 
     @Test
@@ -419,5 +418,74 @@ class ProjectApplyTest {
         assertEquals("disk full", ex.getMessage());
         assertEquals("A1", Files.readString(a));
         assertFalse(Files.exists(Path.of(a + ".jkm-backup.new")));
+    }
+
+    @Test
+    void localGradleIsNotCalledTheWrapper() throws IOException {
+        file(idea.resolve("gradle.xml"), LINKED.replace("<GradleProjectSettings>",
+                "<GradleProjectSettings><option name=\"distributionType\" value=\"LOCAL\"/>"));
+
+        ApplyPlan plan = plan(resolved(null, "8.10"));
+
+        assertTrue(plan.summary().contains("Gradle: " + gradleHome + ", JVM temurin-17"), plan.summary().toString());
+    }
+
+    @Test
+    void oneWrapperAmongLinkedProjectsIsMentioned() throws IOException {
+        file(idea.resolve("gradle.xml"), LINKED.replace("<GradleProjectSettings>",
+                "<GradleProjectSettings><option name=\"distributionType\" value=\"LOCAL\"/></GradleProjectSettings>"
+                        + "<GradleProjectSettings><option name=\"distributionType\" value=\"DEFAULT_WRAPPED\"/>"));
+
+        ApplyPlan plan = plan(resolved(null, "8.10"));
+
+        assertTrue(plan.summary().contains("Gradle: " + gradleHome + " instead of the wrapper, JVM temurin-17"),
+                plan.summary().toString());
+    }
+
+    @Test
+    void readErrorsDoNotRepeatThePath() throws IOException {
+        Path misc = idea.resolve("misc.xml");
+        Files.createDirectories(misc);
+        IOException folder = assertThrows(IOException.class, () -> plan(resolved(null, null)));
+        assertEquals("Can't read " + misc + ": access denied", folder.getMessage());
+
+        Files.delete(misc);
+        Files.write(misc, new byte[] {'<', (byte) 0xFF, '>'});
+        IOException encoding = assertThrows(IOException.class, () -> plan(resolved(null, null)));
+        assertEquals("Can't read " + misc + ": not UTF-8 text", encoding.getMessage());
+    }
+
+    @Test
+    void failedBackupPromotionRestoresEveryFile() throws IOException {
+        Path a = tmp.resolve("out/a.xml");
+        Path b = tmp.resolve("out/b.xml");
+        file(a, "A1");
+        file(b, "B1");
+        Set<Map.Entry<Path, String>> entries = new LinkedHashSet<>();
+        entries.add(Map.entry(a, "A2"));
+        entries.add(new AbstractMap.SimpleEntry<>(b, "B2") {
+            @Override
+            public String getValue() {
+                try {
+                    file(Path.of(b + ".jkm-backup").resolve("keep.txt"), "x");
+                } catch (IOException e) {
+                    throw new UncheckedIOException(e);
+                }
+                return super.getValue();
+            }
+        });
+        Map<Path, String> files = new AbstractMap<>() {
+            @Override
+            public Set<Map.Entry<Path, String>> entrySet() {
+                return entries;
+            }
+        };
+
+        assertThrows(IOException.class, () -> ProjectApply.write(
+                new ApplyPlan(List.of(), files, Map.of(a, Optional.of("A1"), b, Optional.of("B1"))), () -> false));
+
+        assertEquals("A1", Files.readString(a));
+        assertEquals("B1", Files.readString(b));
+        assertFalse(Files.exists(Path.of(b + ".jkm-backup.new")));
     }
 }

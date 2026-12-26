@@ -53,6 +53,37 @@ public final class ProjectFiles {
             return Optional.empty();
         }
         Document doc = open(textOrNull, "gradle.xml");
+        List<Element> linked = linkedGradleProjects(doc);
+        if (linked.isEmpty()) {
+            return Optional.empty();
+        }
+        String home = slashes(gradleHome);
+        for (Element p : linked) {
+            set(p, "distributionType", "LOCAL");
+            set(p, "gradleHome", home);
+            set(p, "gradleJvm", sdkName);
+        }
+        return Optional.of(Xml.write(doc));
+    }
+
+    /** True when a linked Gradle project runs through its wrapper, which is also IntelliJ's default. */
+    static boolean usesGradleWrapper(String text) throws IOException {
+        for (Element project : linkedGradleProjects(open(text, "gradle.xml"))) {
+            String type = "DEFAULT_WRAPPED";
+            for (Element o : children(project, "option")) {
+                if ("distributionType".equals(o.getAttribute("name"))) {
+                    type = o.getAttribute("value");
+                    break;
+                }
+            }
+            if (type.equals("DEFAULT_WRAPPED") || type.equals("WRAPPED")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static List<Element> linkedGradleProjects(Document doc) {
         List<Element> linked = new ArrayList<>();
         for (Element c : children(doc.getDocumentElement(), "component")) {
             if (!"GradleSettings".equals(c.getAttribute("name"))) {
@@ -64,16 +95,7 @@ public final class ProjectFiles {
                 }
             }
         }
-        if (linked.isEmpty()) {
-            return Optional.empty();
-        }
-        String home = slashes(gradleHome);
-        for (Element p : linked) {
-            set(p, "distributionType", "LOCAL");
-            set(p, "gradleHome", home);
-            set(p, "gradleJvm", sdkName);
-        }
-        return Optional.of(Xml.write(doc));
+        return linked;
     }
 
     private static Document open(String textOrNull, String fileName) throws IOException {
