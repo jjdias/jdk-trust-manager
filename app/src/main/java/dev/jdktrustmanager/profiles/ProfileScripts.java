@@ -7,6 +7,7 @@ import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -26,7 +27,10 @@ public final class ProfileScripts {
 
     /** Writes or overwrites {@code profile}'s script and returns its path. Refuses to overwrite a file the app didn't write. */
     public static Path write(Path root, List<Profile> all, Profile profile) throws IOException {
-        Map<String, String> names = ProfileScript.fileNames(withProfile(all, profile));
+        return write(root, ProfileScript.fileNames(withProfile(all, profile), headers(root)), profile);
+    }
+
+    private static Path write(Path root, Map<String, String> names, Profile profile) throws IOException {
         Path target = folder(root).resolve(names.get(profile.name()) + ".cmd");
         if (Files.exists(target) && !marked(target)) {
             throw new IOException(target.getFileName() + " wasn't written by JDK Trust Manager, so it was left alone. Rename or remove it.");
@@ -51,33 +55,50 @@ public final class ProfileScripts {
     public static void sync(Path root, List<Profile> all) throws IOException {
         IOException first = null;
         Set<String> keep = new HashSet<>();
-        for (Map.Entry<String, String> entry : ProfileScript.fileNames(all).entrySet()) {
-            keep.add((entry.getValue() + ".cmd").toLowerCase(Locale.ROOT));
+        Map<String, String> names = ProfileScript.fileNames(all, headers(root));
+        for (String name : names.values()) {
+            keep.add((name + ".cmd").toLowerCase(Locale.ROOT));
         }
         for (Profile profile : all) {
             try {
-                write(root, all, profile);
+                write(root, names, profile);
             } catch (IOException ex) {
                 if (first == null) {
                     first = ex;
                 }
             }
         }
-        Path folder = folder(root);
-        if (Files.isDirectory(folder)) {
-            List<Path> scripts;
-            try (Stream<Path> files = Files.list(folder)) {
-                scripts = files.filter(file -> file.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".cmd")).toList();
-            }
-            for (Path script : scripts) {
-                if (!keep.contains(script.getFileName().toString().toLowerCase(Locale.ROOT)) && marked(script)) {
-                    Files.deleteIfExists(script);
-                }
+        for (Path script : scripts(root)) {
+            if (!keep.contains(script.getFileName().toString().toLowerCase(Locale.ROOT)) && marked(script)) {
+                Files.deleteIfExists(script);
             }
         }
         if (first != null) {
             throw first;
         }
+    }
+
+    private static List<Path> scripts(Path root) throws IOException {
+        Path folder = folder(root);
+        if (!Files.isDirectory(folder)) {
+            return List.of();
+        }
+        try (Stream<Path> files = Files.list(folder)) {
+            return files.filter(file -> file.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".cmd")).toList();
+        }
+    }
+
+    /** Line 2 of every script the app wrote, by file name without {@code .cmd}. */
+    private static Map<String, String> headers(Path root) throws IOException {
+        Map<String, String> headers = new HashMap<>();
+        for (Path script : scripts(root)) {
+            String header = header(script);
+            if (header != null) {
+                String file = script.getFileName().toString();
+                headers.put(file.substring(0, file.length() - ".cmd".length()), header);
+            }
+        }
+        return headers;
     }
 
     private static List<Profile> withProfile(List<Profile> all, Profile profile) {
@@ -89,13 +110,17 @@ public final class ProfileScripts {
         return extended;
     }
 
-    /** True when line 2 starts with the app's marker. Unreadable files count as not marked. */
     static boolean marked(Path file) {
+        return header(file) != null;
+    }
+
+    /** Line 2 when it starts with the app's marker, otherwise null. Unreadable files count as not marked. */
+    private static String header(Path file) {
         try {
             List<String> lines = Files.readAllLines(file, StandardCharsets.UTF_8);
-            return lines.size() > 1 && lines.get(1).startsWith(ProfileScript.MARKER);
+            return lines.size() > 1 && lines.get(1).startsWith(ProfileScript.MARKER) ? lines.get(1) : null;
         } catch (IOException ex) {
-            return false;
+            return null;
         }
     }
 }

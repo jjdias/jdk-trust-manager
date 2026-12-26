@@ -10,12 +10,16 @@ import dev.jdktrustmanager.model.JdkRef;
 import dev.jdktrustmanager.model.Profile;
 import dev.jdktrustmanager.profiles.ProfileResolver;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.AbstractMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -359,5 +363,61 @@ class ProjectApplyTest {
                 + " Move it away, then apply again.", ex.getMessage());
         assertEquals("A1", Files.readString(a));
         assertEquals("A0", Files.readString(Path.of(a + ".jkm-backup.new")));
+    }
+
+    /** A plan entry that runs {@code before} and then fails, once the earlier files are already written. */
+    private static Map<Path, String> failingAfter(Path written, String content, Path failing, Runnable before) {
+        Set<Map.Entry<Path, String>> entries = new LinkedHashSet<>();
+        entries.add(Map.entry(written, content));
+        entries.add(new AbstractMap.SimpleEntry<>(failing, "x") {
+            @Override
+            public String getValue() {
+                before.run();
+                throw new IllegalStateException("disk full");
+            }
+        });
+        return new AbstractMap<>() {
+            @Override
+            public Set<Map.Entry<Path, String>> entrySet() {
+                return entries;
+            }
+        };
+    }
+
+    @Test
+    void failedRestoreSaysWhereTheOriginalIs() throws IOException {
+        Path a = tmp.resolve("out/a.xml");
+        Path b = tmp.resolve("out/b.xml");
+        file(a, "A1");
+        Map<Path, String> files = failingAfter(a, "A2", b, () -> {
+            try {
+                Files.delete(a);
+                file(a.resolve("keep.txt"), "x");
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+        });
+
+        IOException ex = assertThrows(IOException.class, () -> ProjectApply.write(
+                new ApplyPlan(List.of(), files, Map.of(a, Optional.of("A1"), b, Optional.empty())), () -> false));
+
+        assertEquals("disk full\nCouldn't put back " + a + ". Your earlier version is in " + a + ".jkm-backup.new.",
+                ex.getMessage());
+        assertEquals("A1", Files.readString(Path.of(a + ".jkm-backup.new")));
+    }
+
+    @Test
+    void successfulRestoreKeepsTheFirstError() throws IOException {
+        Path a = tmp.resolve("out/a.xml");
+        Path b = tmp.resolve("out/b.xml");
+        file(a, "A1");
+        Map<Path, String> files = failingAfter(a, "A2", b, () -> { });
+
+        IllegalStateException ex = assertThrows(IllegalStateException.class, () -> ProjectApply.write(
+                new ApplyPlan(List.of(), files, Map.of(a, Optional.of("A1"), b, Optional.empty())), () -> false));
+
+        assertEquals("disk full", ex.getMessage());
+        assertEquals("A1", Files.readString(a));
+        assertFalse(Files.exists(Path.of(a + ".jkm-backup.new")));
     }
 }

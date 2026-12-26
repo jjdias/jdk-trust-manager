@@ -82,4 +82,31 @@ class ProfileScriptsTest {
             assertTrue(files.noneMatch(file -> file.getFileName().toString().endsWith(".part")));
         }
     }
+
+    private String owner(String fileName) throws IOException {
+        return Files.readAllLines(script(fileName), StandardCharsets.UTF_8).get(1);
+    }
+
+    @Test
+    void deletingAProfileKeepsTheOthersFileNames() throws IOException {
+        ProfileScripts.sync(root, List.of(profile("a/b"), profile("a:b"), profile("A_B")));
+        assertEquals(ProfileScript.header("a:b"), owner("a_b (2)"));
+        assertEquals(ProfileScript.header("A_B"), owner("A_B (3)"));
+
+        ProfileScripts.sync(root, List.of(profile("a:b"), profile("A_B")));
+
+        assertFalse(Files.exists(script("a_b")));
+        assertEquals(ProfileScript.header("a:b"), owner("a_b (2)"));
+        assertEquals(ProfileScript.header("A_B"), owner("A_B (3)"));
+    }
+
+    @Test
+    void aNewProfileDoesNotTakeAnotherOnesFile() throws IOException {
+        ProfileScripts.sync(root, List.of(profile("a:b")));
+
+        Path written = ProfileScripts.write(root, List.of(profile("a/b"), profile("a:b")), profile("a/b"));
+
+        assertEquals(script("a_b (2)"), written);
+        assertEquals(ProfileScript.header("a:b"), owner("a_b"));
+    }
 }

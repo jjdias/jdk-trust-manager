@@ -169,8 +169,12 @@ public final class ProjectApply {
                 }
             }
         } catch (IOException | RuntimeException failure) {
-            rollback(plan, restorable, createdFolders, failure);
-            throw failure;
+            List<String> lost = rollback(plan, restorable, createdFolders, failure);
+            if (lost.isEmpty()) {
+                throw failure;
+            }
+            String reason = failure.getMessage() == null ? failure.toString() : failure.getMessage();
+            throw new IOException(reason + "\n" + String.join("\n", lost), failure);
         }
     }
 
@@ -189,24 +193,31 @@ public final class ProjectApply {
         }
     }
 
-    private static void rollback(ApplyPlan plan, Map<Path, Boolean> restorable, List<Path> createdFolders,
+    /** Puts the files back and returns a line for each one it couldn't, saying where the earlier version is. */
+    private static List<String> rollback(ApplyPlan plan, Map<Path, Boolean> restorable, List<Path> createdFolders,
             Exception failure) {
+        List<String> lost = new ArrayList<>();
         for (Path file : plan.files().keySet()) {
             Boolean had = restorable.get(file);
             try {
                 if (had == null) {
                     continue;
                 }
-                Files.deleteIfExists(part(file));
                 if (had) {
-                    Path saved = newBackup(file);
-                    if (Files.exists(saved)) {
-                        Files.copy(saved, file, StandardCopyOption.REPLACE_EXISTING);
-                        Files.delete(saved);
-                    } else if (Files.isRegularFile(backup(file))) {
-                        Files.copy(backup(file), file, StandardCopyOption.REPLACE_EXISTING);
+                    Path saved = Files.exists(newBackup(file)) ? newBackup(file) : backup(file);
+                    try {
+                        // A file that was never replaced (locked, say) is already right.
+                        if (!Files.isRegularFile(file) || Files.mismatch(saved, file) != -1) {
+                            Files.copy(saved, file, StandardCopyOption.REPLACE_EXISTING);
+                        }
+                    } catch (IOException | RuntimeException e) {
+                        lost.add("Couldn't put back " + file + ". Your earlier version is in " + saved + ".");
+                        throw e;
                     }
+                    Files.deleteIfExists(newBackup(file));
+                    Files.deleteIfExists(part(file));
                 } else {
+                    Files.deleteIfExists(part(file));
                     Files.deleteIfExists(file);
                 }
             } catch (IOException | RuntimeException e) {
@@ -220,6 +231,7 @@ public final class ProjectApply {
                 failure.addSuppressed(e);
             }
         }
+        return lost;
     }
 
     private static Path backup(Path file) {

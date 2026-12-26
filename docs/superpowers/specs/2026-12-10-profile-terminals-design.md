@@ -53,10 +53,10 @@ Open a terminal that is already set up for a profile (JAVA_HOME, the Maven, Ant 
 
 ## Calls I made (check these)
 
-- PATH is changed by **prepending** at run time, not by baking in a full PATH. Other Java and tool entries stay further back, but the profile's always win. The script stays correct when the user PATH changes later.
+- PATH is changed by **prepending** at run time, not by baking in a full PATH. Other Java and tool entries stay further back, but the profile's always win. The script stays correct when the user PATH changes later. What a script added is kept in `JKM_PATH`, and the next profile's script in the same window takes it out first.
 - File names:
   - The profile name with characters Windows or cmd can't take (`\ / : * ? " < > | % ! ^ &`) replaced by `_`.
-  - If two profiles end up with the same file name, the later one gets ` (2)`.
+  - If two profiles end up with the same file name, the later one gets ` (2)`. A profile keeps the file name its script already has, so deleting another profile never makes a shortcut open the wrong one.
   - The script prints the real profile name in its title and header.
 - Values in the script are written as `set "NAME=value"`, with `%` doubled so paths with odd characters work.
 

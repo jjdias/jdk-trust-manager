@@ -145,7 +145,7 @@ For every `GradleProjectSettings` under `linkedExternalProjectsSettings` (all of
 ### Writing safely
 
 - All checks and all new file contents are worked out first; nothing is written until everything succeeds (a name clash in the second IntelliJ version means no file is touched).
-- Before a file is changed, it's copied to `<file>.jkm-backup.new`. When every file is written, that copy replaces any older `<file>.jkm-backup`; when the apply fails, the files are restored from it and the older backup stays.
+- Before a file is changed, it's copied to `<file>.jkm-backup.new`. When every file is written, that copy replaces any older `<file>.jkm-backup`; when the apply fails, the files are restored from it and the older backup stays. If a file can't be restored, the error says which one and where its earlier version is.
 - Each file is written to `<file>.part` and moved into place, like the profile scripts.
 - If a write fails part way, the files already written are put back from their backups, and the error is shown.
 - The running-IntelliJ check is done again right before writing.
