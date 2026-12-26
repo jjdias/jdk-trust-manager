@@ -102,4 +102,26 @@ class ProfileTerminalsTest {
         assertTrue(Files.exists(root.resolve("profiles").resolve("Release 4.2.cmd")));
         assertTrue(Files.exists(root.resolve("profiles").resolve("Main.cmd")));
     }
+
+    @Test
+    void openUsesTheSavedProfileNotTheOneInTheMenu() throws IOException {
+        ProfileStore store = store();
+        store.save(store.read(), release, null);
+        Profile edited = new Profile("Release 4.2", new JdkRef("temurin", 11), null, null, null);
+        store.save(store.read(), edited, "Release 4.2");
+
+        terminals(recording()).open(release, statuses::add);
+
+        assertTrue(Files.readString(launched.get(0)).contains("temurin-11"));
+        assertEquals(List.of("Opened a terminal for Release 4.2. Not installed: temurin 11."), statuses);
+    }
+
+    @Test
+    void openRefusesADeletedProfile() {
+        terminals(recording()).open(release, statuses::add);
+
+        assertEquals(List.of(), launched);
+        assertEquals(List.of("The profile Release 4.2 no longer exists."), statuses);
+        assertTrue(Files.notExists(root.resolve("profiles")));
+    }
 }

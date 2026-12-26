@@ -45,7 +45,12 @@ class ProfileScriptTest {
                 "set \"M2_HOME=C:\\Java\\build-tools\\maven-3.3.9\"",
                 "set \"ANT_HOME=C:\\Java\\build-tools\\ant-1.9.16\"",
                 "set \"GRADLE_HOME=\"",
-                "set \"PATH=%JAVA_HOME%\\bin;%MAVEN_HOME%\\bin;%ANT_HOME%\\bin;%PATH%\"",
+                "setlocal EnableDelayedExpansion",
+                "set \"JKM_REST=!PATH!\"",
+                "if defined JKM_PATH set \"JKM_REST=!PATH:%JKM_PATH%=!\"",
+                "for /f \"delims=\" %%P in (\"\"!JKM_REST!\"\") do endlocal & set \"PATH=%%~P\"",
+                "set \"JKM_PATH=%JAVA_HOME%\\bin;%MAVEN_HOME%\\bin;%ANT_HOME%\\bin;\"",
+                "set \"PATH=%JKM_PATH%%PATH%\"",
                 "if not exist \"C:\\Java\\temurin-8\\bin\\java.exe\" echo Not installed: temurin 8. Install it in JDK Trust Manager.",
                 "if not exist \"C:\\Java\\build-tools\\maven-3.3.9\\bin\" echo Not installed: Maven 3.3.9. Install it in JDK Trust Manager.",
                 "if not exist \"C:\\Java\\build-tools\\ant-1.9.16\\bin\" echo Not installed: Ant 1.9.16. Install it in JDK Trust Manager.",
@@ -68,7 +73,7 @@ class ProfileScriptTest {
         assertTrue(lines.contains("set \"M2_HOME=\""));
         assertTrue(lines.contains("set \"ANT_HOME=\""));
         assertTrue(lines.contains("set \"GRADLE_HOME=\""));
-        assertTrue(lines.contains("set \"PATH=%JAVA_HOME%\\bin;%PATH%\""));
+        assertTrue(lines.contains("set \"JKM_PATH=%JAVA_HOME%\\bin;\""));
     }
 
     @Test
@@ -89,6 +94,15 @@ class ProfileScriptTest {
         List<String> lines = lines(ProfileScript.text(resolved("P", Path.of("C:\\Java%x\\temurin-8"), null, null)));
 
         assertTrue(lines.contains("set \"JAVA_HOME=C:\\Java%%x\\temurin-8\""));
+    }
+
+    /** cmd can't search for text with ! or = in it, so such folders aren't remembered (a wrong search would wipe PATH). */
+    @Test
+    void unsearchableFolderIsNotRemembered() {
+        List<String> lines = lines(ProfileScript.text(resolved("P", Path.of("C:\\Ja!va\\temurin-8"), null, null)));
+
+        assertTrue(lines.contains("set \"JKM_PATH=\""));
+        assertTrue(lines.contains("set \"PATH=%JAVA_HOME%\\bin;%PATH%\""));
     }
 
     @Test

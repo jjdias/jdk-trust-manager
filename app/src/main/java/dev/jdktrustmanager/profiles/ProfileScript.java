@@ -4,6 +4,7 @@ import dev.jdktrustmanager.buildtools.BuildTool;
 import dev.jdktrustmanager.buildtools.BuildTools;
 import dev.jdktrustmanager.model.Profile;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -11,6 +12,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 /** The text of a profile's terminal script ({@code <root>\profiles\<name>.cmd}) and the file names those scripts get. */
 public final class ProfileScript {
@@ -32,7 +34,7 @@ public final class ProfileScript {
         String name = escapeText(resolved.profile().name().trim());
         List<String> lines = new ArrayList<>();
         lines.add("@echo off");
-        lines.add(MARKER + " for the profile " + name + ". It is rewritten when the profile changes; edits here are lost.");
+        lines.add(header(resolved.profile().name()));
         lines.add("title " + name);
         lines.add("set \"JAVA_HOME=" + escapeValue(resolved.jdk().folder().toString()) + "\"");
         StringBuilder path = new StringBuilder("%JAVA_HOME%\\bin;");
@@ -51,7 +53,19 @@ public final class ProfileScript {
                 labels.add(slot.label());
             }
         }
-        lines.add("set \"PATH=" + path + "%PATH%\"");
+        // JKM_PATH holds what the last profile script put on PATH in this window. It is taken out first, so switching
+        // profiles leaves nothing of the previous one behind and keeps anything else that was added since.
+        lines.add("setlocal EnableDelayedExpansion");
+        lines.add("set \"JKM_REST=!PATH!\"");
+        lines.add("if defined JKM_PATH set \"JKM_REST=!PATH:%JKM_PATH%=!\"");
+        lines.add("for /f \"delims=\" %%P in (\"\"!JKM_REST!\"\") do endlocal & set \"PATH=%%~P\"");
+        if (searchable(resolved)) {
+            lines.add("set \"JKM_PATH=" + path + "\"");
+            lines.add("set \"PATH=%JKM_PATH%%PATH%\"");
+        } else {
+            lines.add("set \"JKM_PATH=\"");
+            lines.add("set \"PATH=" + path + "%PATH%\"");
+        }
         lines.addAll(checks);
         lines.add("echo Profile " + name + ": " + escapeText(String.join(", ", labels)));
         // Started on its own (double-click, Start menu, Windows Terminal, the app) when cmd's own command line names
@@ -71,15 +85,47 @@ public final class ProfileScript {
         return String.join(NL, lines) + NL;
     }
 
+    /** cmd can't search for text with ! or = in it; a wrong search would wipe PATH, so such folders aren't remembered. */
+    private static boolean searchable(ProfileResolver.Resolved resolved) {
+        return Stream.concat(Stream.of(resolved.jdk()), resolved.tools().values().stream())
+                .map(slot -> slot.folder().toString())
+                .noneMatch(folder -> folder.contains("!") || folder.contains("="));
+    }
+
+    /** Line 2 of the script of the profile called {@code name}: says whose script it is. */
+    static String header(String name) {
+        return MARKER + " for the profile " + escapeText(name.trim()) + ". It is rewritten when the profile changes; edits here are lost.";
+    }
+
     private static String missingCheck(String path, String label) {
         return "if not exist \"" + escapeValue(path) + "\" echo Not installed: " + escapeText(label) + ". Install it in JDK Trust Manager.";
     }
 
-    /** Profile name to file name (without {@code .cmd}), in list order; later names that clash get " (2)", " (3)"… */
-    public static Map<String, String> fileNames(List<Profile> profiles) {
+    /** The file names when no script exists yet. */
+    static Map<String, String> fileNames(List<Profile> profiles) {
+        return fileNames(profiles, Map.of());
+    }
+
+    /**
+     * Profile name to file name (without {@code .cmd}), in list order; later names that clash get " (2)", " (3)"…
+     * A profile keeps the name its script already has, so a shortcut never ends up opening another profile.
+     *
+     * @param headers line 2 of each existing script, by file name without {@code .cmd}
+     */
+    static Map<String, String> fileNames(List<Profile> profiles, Map<String, String> headers) {
         Map<String, String> names = new LinkedHashMap<>();
         Set<String> taken = new HashSet<>();
         for (Profile profile : profiles) {
+            String kept = existing(profile, headers);
+            names.put(profile.name(), kept);
+            if (kept != null) {
+                taken.add(kept.toLowerCase(Locale.ROOT));
+            }
+        }
+        for (Profile profile : profiles) {
+            if (names.get(profile.name()) != null) {
+                continue;
+            }
             String base = clean(profile.name());
             String candidate = base;
             for (int n = 2; !taken.add(candidate.toLowerCase(Locale.ROOT)); n++) {
@@ -88,6 +134,18 @@ public final class ProfileScript {
             names.put(profile.name(), candidate);
         }
         return names;
+    }
+
+    /** The file name {@code profile}'s script has now (the lowest number if it has several), or null when it has none. */
+    private static String existing(Profile profile, Map<String, String> headers) {
+        String header = header(profile.name());
+        Pattern own = Pattern.compile(Pattern.quote(clean(profile.name())) + "( \\(\\d+\\))?",
+                Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+        return headers.entrySet().stream()
+                .filter(entry -> header.equals(entry.getValue()) && own.matcher(entry.getKey()).matches())
+                .map(Map.Entry::getKey)
+                .min(Comparator.comparingInt(String::length).thenComparing(Comparator.naturalOrder()))
+                .orElse(null);
     }
 
     private static String clean(String name) {

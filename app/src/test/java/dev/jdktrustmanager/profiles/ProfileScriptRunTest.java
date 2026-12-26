@@ -1,5 +1,7 @@
 package dev.jdktrustmanager.profiles;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.jdktrustmanager.model.JdkRef;
@@ -10,6 +12,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledOnOs;
 import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
@@ -78,5 +81,26 @@ class ProfileScriptRunTest {
 
         assertTrue(output.contains("JKM_CWD=" + project), output);
         assertTrue(output.contains("JKM_JAVA=" + temp.resolve("root").resolve("temurin-8")), output);
+    }
+
+    @Test
+    void aSecondProfileReplacesTheFirstOnPath() throws Exception {
+        Path root = temp.resolve("root");
+        Profile first = new Profile("First", new JdkRef("temurin", 8), "3.3.9", null, null);
+        Profile second = new Profile("Second", new JdkRef("temurin", 21), null, null, null);
+        Path one = ProfileScripts.write(root, List.of(first, second), first);
+        Path two = ProfileScripts.write(root, List.of(first, second), second);
+        Path project = Files.createDirectories(temp.resolve("project"));
+
+        String output = run(project, one, "call \"%JKM_TEST_SCRIPT%\"\r\nset \"PATH=C:\\own (x)!;%PATH%\"\r\ncall \"" + two
+                + "\"\r\ncall \"" + two + "\"\r\necho JKM_PATH_IS=%PATH%\r\nexit\r\n", "cmd.exe", "/d", "/k");
+
+        String path = output.lines().filter(line -> line.startsWith("JKM_PATH_IS=")).findFirst().orElse(output);
+        String bin = root.resolve("temurin-21").resolve("bin") + ";";
+        assertTrue(path.startsWith("JKM_PATH_IS=" + bin + "C:\\own (x)!;"), output);
+        assertEquals(path.indexOf(bin), path.lastIndexOf(bin), output);
+        assertFalse(path.contains("temurin-8"), output);
+        assertFalse(path.contains("maven-3.3.9"), output);
+        assertTrue(path.toLowerCase().contains("\\system32"), output);
     }
 }

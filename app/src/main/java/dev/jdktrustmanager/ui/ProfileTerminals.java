@@ -42,11 +42,17 @@ final class ProfileTerminals {
         });
     }
 
-    /** Rewrites {@code profile}'s script, then opens it. {@code status} is called on the worker thread. */
-    void open(Profile profile, Consumer<String> status) {
+    /**
+     * Rewrites the script of the profile saved under {@code shown}'s name, then opens it: the caller's copy can be older
+     * than the last edit. {@code status} is called on the worker thread.
+     */
+    void open(Profile shown, Consumer<String> status) {
         worker.execute(() -> {
             try {
-                Path script = ProfileScripts.write(root, store.read(), profile);
+                List<Profile> saved = store.read();
+                Profile profile = saved.stream().filter(item -> item.name().equalsIgnoreCase(shown.name())).findFirst()
+                        .orElseThrow(() -> new IOException("The profile " + shown.name() + " no longer exists."));
+                Path script = ProfileScripts.write(root, saved, profile);
                 launcher.open(script);
                 List<String> missing = ProfileActivator.labels(ProfileResolver.resolve(profile, root).missing());
                 status.accept("Opened a terminal for " + profile.name() + "."
