@@ -3,8 +3,12 @@ package dev.jdktrustmanager.intellij;
 import dev.jdktrustmanager.model.Tool;
 import dev.jdktrustmanager.profiles.ProfileResolver;
 import java.io.IOException;
+import java.nio.charset.CharacterCodingException;
+import java.nio.file.AccessDeniedException;
 import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.FileSystemException;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
@@ -90,7 +94,8 @@ public final class ProjectApply {
                         t -> ProjectFiles.gradle(t, gradle.folder(), sdk));
                 if (text.isPresent()) {
                     files.put(gradleXml, text.get());
-                    summary.add("Gradle: " + gradle.folder() + " instead of the wrapper, JVM " + sdk);
+                    boolean wrapper = ProjectFiles.usesGradleWrapper(originals.get(gradleXml).orElseThrow());
+                    summary.add("Gradle: " + gradle.folder() + (wrapper ? " instead of the wrapper" : "") + ", JVM " + sdk);
                 } else {
                     summary.add("Gradle: skipped, the project isn't linked to Gradle in IntelliJ");
                 }
@@ -112,8 +117,25 @@ public final class ProjectApply {
         } catch (SdkNameTakenException e) {
             throw e;
         } catch (IOException e) {
-            throw new IOException("Can't read " + file + ": " + e.getMessage(), e);
+            throw cantRead(file, e);
         }
+    }
+
+    /** Java's own message for these is often just the path again, or a decoder detail. */
+    private static IOException cantRead(Path file, IOException e) {
+        String reason;
+        if (e instanceof AccessDeniedException) {
+            reason = "access denied";
+        } else if (e instanceof NoSuchFileException) {
+            reason = "the file is gone";
+        } else if (e instanceof FileSystemException system && system.getReason() != null) {
+            reason = system.getReason().strip();
+        } else if (e instanceof CharacterCodingException) {
+            reason = "not UTF-8 text";
+        } else {
+            reason = e.getMessage();
+        }
+        return new IOException("Can't read " + file + ": " + reason, e);
     }
 
     public static void write(ApplyPlan plan, BooleanSupplier ideaRunning) throws IOException {
@@ -126,7 +148,7 @@ public final class ProjectApply {
             try {
                 now = read(file);
             } catch (IOException e) {
-                throw new IOException("Can't read " + file + ": " + e.getMessage(), e);
+                throw cantRead(file, e);
             }
             if (was == null || !was.equals(Optional.ofNullable(now))) {
                 throw new IOException(file + " changed after the check. Apply again.");
